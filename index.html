@@ -1,9 +1,10 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Piso en 3D</title>
+<meta name="claude:search" content="Recorrido 3D interactivo por un piso con su plano dibujado a mano. Se pasea en primera persona o en vista aérea, se cambia el mobiliario entre el estado actual, sin muebles y una propuesta de reforma, se ocultan las puertas y se elige el color de las paredes. Parece una maqueta de arquitectura con luz cálida.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -76,6 +77,8 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--paper);color:var
 .switch input:checked + .track .knob{transform:translateX(14px)}
 .switch input:focus-visible + .track{outline:2px solid var(--accent);outline-offset:2px}
 .seg{display:flex;padding:2px;border-radius:9px;background:var(--rule);gap:2px}
+.chips{display:flex;gap:3px;padding:0 6px 0 2px}
+.chips i{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px var(--rule)}
 .seg button{font:500 13px var(--f-ui);color:var(--ink);background:transparent;border:0;border-radius:7px;padding:6px 11px;cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
 .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -110,13 +113,17 @@ kbd{font:500 11px var(--f-ui);border:1px solid var(--rule);border-bottom-width:2
 <div class="hud panel tr">
   <div class="row">
     <label class="field" for="scene"><span>Mobiliario</span>
-      <select id="scene"><option value="actual" selected>Actual</option><option value="none">Sin mobiliario</option><option value="propuesta">Propuesta</option></select>
+      <select id="scene"><option value="actual">Actual</option><option value="none">Sin mobiliario</option><option value="propuesta" selected>Propuesta</option></select>
     </label>
     <label class="switch" for="doors"><input type="checkbox" id="doors" role="switch" checked><span class="track" aria-hidden="true"><span class="knob"></span></span><span>Puertas</span></label>
   </div>
   <div class="row">
-    <label class="swatch" for="wallColor"><input type="color" id="wallColor" value="#e4b95b"><span>Paredes</span></label>
+    <label class="swatch" for="wallColor"><input type="color" id="wallColor" value="#f5f5f2"><span>Paredes</span></label>
     <button type="button" id="wallReset" class="ghost" disabled>Color original</button>
+  </div>
+  <div class="row" id="bathRow">
+    <label class="field" for="bathPal"><span>Baño</span><select id="bathPal"></select></label>
+    <span class="chips" id="bathChips" aria-hidden="true"></span>
   </div>
   <div class="seg" role="group" aria-label="Vista">
     <button type="button" id="vWalk" aria-pressed="true">Paseo</button>
@@ -150,10 +157,10 @@ if (!gl) { errBox.hidden = false; return; }
  * ------------------------------------------------------------------ */
 const H = 250;
 const M = { PAINT:0, WALL:1, PARQ:2, TILE:3, BRICK:4, GLASS:5, EMIT:6, WOOD:7, LACQ:8, METAL:10, MIRROR:11,
-            FABRIC:12, LEATHER:13, CURTAIN:14, RUG:15, PAINTING:16, GRANITE:17, SKY:18, SHADOW:19, LEAF:20, SLATS:21, SCREEN:22, ART:23, FUR:24 };
+            FABRIC:12, LEATHER:13, CURTAIN:14, RUG:15, PAINTING:16, GRANITE:17, SKY:18, SHADOW:19, LEAF:20, SLATS:21, SCREEN:22, ART:23, FUR:24, SLOT:25 };   // SLOT: acabado del baño que elige la paleta
 const hex = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 const col = c => typeof c === 'string' ? hex(c) : c;
-const B = { S: [], C: [], F: [], GS: [], GF: [], SH: [], D: [], GD: [] };   // structure, ceilings/upper, furniture, glass, furniture glass, shadows, door leaves, door glass
+const B = { S: [], C: [], CN: [], F: [], GS: [], GF: [], SH: [], D: [], GD: [] };   // CN: molduras del techo (no salen en la Propuesta)   // structure, ceilings/upper, furniture, glass, furniture glass, shadows, door leaves, door glass
 const colS = []; let colF = [];                               // colliders [x0,z0,x1,z1]; colF belongs to the scenario being built
 const MAP_DOORS = [], MAP_WINS = [];
 let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -384,10 +391,10 @@ for (const R of ROOMS) {
     const c = '#f7f5ef', y0 = H - 8, gaps = R.open || {};
     // cornice runs along each edge, skipping the stretch where two rooms open into each other
     const run = (a0, a1, gap, fn) => { if (!gap) return fn(a0, a1); if (gap[0] > a0) fn(a0, gap[0]); if (gap[1] < a1) fn(gap[1], a1); };
-    run(x0, x1, gaps.n, (a, b) => { box(B.C, a, y0, z0, b, H, z0 + 6, c); box(B.C, a, H - 12, z0, b, y0, z0 + 2.5, c); });
-    run(x0, x1, gaps.s, (a, b) => { box(B.C, a, y0, z1 - 6, b, H, z1, c); box(B.C, a, H - 12, z1 - 2.5, b, y0, z1, c); });
-    run(z0, z1, gaps.w, (a, b) => { box(B.C, x0, y0, a, x0 + 6, H, b, c); box(B.C, x0, H - 12, a, x0 + 2.5, y0, b, c); });
-    run(z0, z1, gaps.e, (a, b) => { box(B.C, x1 - 6, y0, a, x1, H, b, c); box(B.C, x1 - 2.5, H - 12, a, x1, y0, b, c); });
+    run(x0, x1, gaps.n, (a, b) => { box(B.CN, a, y0, z0, b, H, z0 + 6, c); box(B.CN, a, H - 12, z0, b, y0, z0 + 2.5, c); });
+    run(x0, x1, gaps.s, (a, b) => { box(B.CN, a, y0, z1 - 6, b, H, z1, c); box(B.CN, a, H - 12, z1 - 2.5, b, y0, z1, c); });
+    run(z0, z1, gaps.w, (a, b) => { box(B.CN, x0, y0, a, x0 + 6, H, b, c); box(B.CN, x0, H - 12, a, x0 + 2.5, y0, b, c); });
+    run(z0, z1, gaps.e, (a, b) => { box(B.CN, x1 - 6, y0, a, x1, H, b, c); box(B.CN, x1 - 2.5, H - 12, a, x1, y0, b, c); });
   }
 }
 
@@ -607,78 +614,136 @@ function bathShowerBidet() {
   cyl(S, 462, 37.6, 731, 12, 0.6, '#e9ecec', M.PAINT, 22);
   box(S, 459, 40, 702, 465, 50, 708, CHROME, M.METAL); box(S, 460.5, 47, 708, 463.5, 49, 715, CHROME, M.METAL);
   colF.push([444, 700, 481, 756]);
+  bathBasinToilet();
+}
+/* Lavabo e inodoro actuales: también dependen del escenario (la Propuesta redistribuye el baño). */
+function bathBasinToilet() {
+  const S = B.F;
+  // washbasin unit against the north wall, east end: bowed front, marble top, mirror and light box above
+  box(S, 495, 0, 700, 551, 80, 728, '#f4f3ef'); colF.push([495, 700, 551, 728]);
+  cyl(S, 523, 0, 728, 21, 80, '#f4f3ef', M.PAINT, 28);
+  colF.push([502, 728, 544, 749]);
+  box(S, 521, 40, 748.5, 525, 43, 750.5, CHROME, M.METAL);
+  box(S, 493, 80, 700, 553, 84, 730, '#e9e4dc', M.GRANITE);
+  cyl(S, 523, 80, 728, 23, 4, '#e9e4dc', M.GRANITE, 28);
+  cyl(S, 523, 84, 724, 16, 1.2, '#ffffff', M.PAINT, 28);
+  cyl(S, 523, 85.2, 724, 12.5, 0.2, '#b9bec2', M.METAL, 28);
+  box(S, 520, 84, 702, 526, 98, 707, CHROME, M.METAL); box(S, 521.5, 95, 702, 524.5, 98, 715, CHROME, M.METAL);
+  box(S, 491, 64, 708, 493, 67, 728, CHROME, M.METAL);
+  box(S, 498, 100, 700, 548, 188, 702.5, '#cccccc', M.MIRROR);
+  box(S, 495, 188, 700, 551, 200, 716, '#f6f5f1');
+  for (const x of [508, 523, 538]) cyl(S, x, 187.6, 709, 2.4, 0.4, '#fffbe9', M.EMIT, 12);
+  // toilet against the south wall, facing north, beside the duct
+  box(S, 472, 36, 847, 508, 78, 862, PORC); box(S, 470, 78, 845, 510, 80, 862, '#f1f1ed');
+  cyl(S, 490, 0, 828, 14, 38, PORC, M.PAINT, 22, 17);
+  cyl(S, 490, 38, 826, 19, 3, '#f1f1ed', M.PAINT, 22);
+  colF.push([471, 808, 509, 862]);
 }
 
-/* Propuesta: plato de ducha extraplano de 113 × 72 cm que ocupa la ducha actual y parte del hueco del bidé, de la pared
-   del pasillo hasta 23 cm antes del mueble del lavabo, cerrado con una mampara de cristal transparente y perfil cromado:
-   frontal de dos hojas (fija + corredera con tirador) y un panel fijo lateral junto al lavabo. Columna termostática
-   con rociador de techo y teleducha en la pared norte. */
+/* Propuesta · baño redistribuido según las referencias (estilo actual, griferías negras, madera de roble):
+   entrando desde el pasillo, la ducha queda al fondo, bajo la ventana de la pared este; a la izquierda (pared norte),
+   el mueble de lavabo con espejo redondo retroiluminado y el inodoro con un armario colgado encima; la pared de la derecha (sur) queda libre.
+   · Ducha: plato blanco de 70 × 122 cm (de la pared norte al bajante), cortado a medida para seguir junto al bajante
+     hasta la pared sur, elevado 15 cm sobre un zócalo alicatado. Mampara cerrada en la línea del plato, de pared a pared:
+     panel fijo de 72 cm con barra estabilizadora al techo, puerta corredera de 58 cm y panel fijo de 40 cm, en negro.
+     Rociador cuadrado negro empotrado en el techo y dos baldas de esquina con cosméticos a 120 y 148 cm.
+   · Lavabo: mueble de 70 × 46 cm con 3 cajones y tiradores negros, lavabo integrado blanco y monomando negro. */
 function bathWalkInShower() {
-  const S = B.F, GS = B.GF, x0 = 357, x1 = 470, z0 = 700, z1 = 772, GL = '#dfe7ea', CR = '#c9ccce';
-  rb(S, x0, 0, z0, x1, 3.2, z1, 1.0, '#f4f4f1', M.PAINT, { seg: 2 });                                     // plato blanco mate
-  const xm = (x0 + x1) / 2;
-  rb(S, xm - 6, 3.0, z0 + 40, xm + 6, 3.35, z0 + 52, 0.15, '#9a9fa3', M.METAL);                          // sumidero
-  for (let i = 0; i < 5; i++) box(S, xm - 5, 3.35, z0 + 41.5 + i * 2.2, xm + 5, 3.4, z0 + 42.3 + i * 2.2, '#5e6366', M.METAL);
-  const fz = z1 - 1.5, ty = 197;
-  // perfiles cromados
-  rb(S, x0, 3, fz - 1.5, x0 + 2, ty, fz + 1.5, 0.5, CR, M.METAL);
-  rb(S, x1 - 2, 3, fz - 1.5, x1 + 1, ty, fz + 1.5, 0.5, CR, M.METAL);
-  rb(S, x1 - 1.5, 3, z0, x1 + 1, ty, z0 + 2, 0.5, CR, M.METAL);
-  rb(S, x0, ty - 3, fz - 2, x1 + 1, ty, fz + 2, 0.6, CR, M.METAL, { seg: 2 });
-  rb(S, x0, 3, fz - 1.5, x1 + 1, 4.6, fz + 1.5, 0.4, CR, M.METAL);
-  rb(S, x1 - 1.5, ty - 3, z0, x1 + 1, ty, fz, 0.6, CR, M.METAL, { seg: 2 });
-  rb(S, x1 - 1.5, 3, z0, x1 + 1, 4.6, fz, 0.4, CR, M.METAL);
-  // cristales de 8 mm: lateral fijo, hoja fija frontal (interior) y corredera (exterior, solapa 6 cm)
-  box(GS, x1 - 0.6, 4.6, z0 + 2, x1 + 0.2, ty - 3, fz - 1.5, GL, M.GLASS);
-  box(GS, x0 + 2, 4.6, fz - 1.2, xm + 3, ty - 3, fz - 0.4, GL, M.GLASS);
-  box(GS, xm - 3, 4.6, fz + 0.4, x1 - 2, ty - 3, fz + 1.2, GL, M.GLASS);
-  for (const x of [xm - 3, x1 - 2]) box(S, x - 0.8, 4.6, fz + 0.2, x + 0.8, ty - 3, fz + 1.4, CR, M.METAL);
-  { const x = xm + 4, z = fz + 3.4;                                                                       // tirador de barra con dos soportes
-    rod(S, [x, 98, z], [x, 142, z], 0.65, CR, M.METAL, 12);
-    for (const y of [103, 137]) rod(S, [x, y, fz + 1.2], [x, y, z], 0.45, CR, M.METAL, 8); }
-  // columna termostática en la pared norte
-  const cx = 395, zw = z0 + 5.5;
-  lathe(S, cx, 108.5, zw, [[0, -17], [3.1, -17], [3.3, -16], [3.3, 16], [3.1, 17], [0, 17]], CR, M.METAL, 24, { roll: Math.PI / 2 });           // barra
-  for (const s of [-1, 1]) lathe(S, cx + s * 19.5, 108.5, zw, [[0, -2.5], [3.6, -2.5], [3.8, -1.8], [3.8, 1.8], [3.6, 2.5], [0, 2.5]], s < 0 ? '#e9ebed' : CR, M.METAL, 24, { roll: Math.PI / 2 });
-  for (const s of [-1, 1]) rod(S, [cx + s * 13, 108.5, z0], [cx + s * 13, 108.5, zw - 2], 1.6, CR, M.METAL, 12);   // excéntricas a la pared
-  rod(S, [cx + 14, 112, zw], [cx + 14, 211.5, zw], 1.4, CR, M.METAL, 14);                                  // tubo
-  rb(S, cx + 11.5, 160, z0, cx + 16.5, 165, zw, 0.8, CR, M.METAL);                                         // soporte a pared
-  tube(S, roundPath([[cx + 14, 211.5, zw], [cx + 14, 213.5, zw], [cx + 14, 213.5, z0 + 34]], 3, 5), 1.1, CR, M.METAL, 12);       // brazo
-  lathe(S, cx + 14, 207.2, z0 + 34, [[0, 0], [13, 0], [13.7, 0.7], [13.4, 2.2], [3, 3.4], [2, 5.2], [0, 5.2]], CR, M.METAL, 40);   // rociador
-  lathe(S, cx + 14, 207.1, z0 + 34, [[12, 0.12], [0, 0.12]], '#4f5458', M.PAINT, 40);
-  rod(S, [cx - 10, 128, zw - 1], [cx - 10, 185, zw - 1], 0.9, CR, M.METAL, 12);                           // barra deslizante
-  rb(S, cx - 13, 166, z0 + 1, cx - 7, 172, zw + 3, 1.2, CR, M.METAL);                                      // soporte de teleducha
-  lathe(S, cx - 10, 158, zw + 4.5, [[0, 0], [1.3, 0], [1.5, 14], [2.2, 17], [0, 17]], CR, M.METAL, 16, { roll: 0.12 });   // mango
-  lathe(S, cx - 10.6, 176.5, zw + 6.8, [[0, -1.2], [5.6, -1.2], [6, 0], [5.6, 1.4], [0, 1.4]], CR, M.METAL, 28, { pitch: Math.PI / 2 - 0.2 });   // cabezal
-  { const pts = [];                                                                                         // flexo colgando en catenaria
-    for (let i = 0; i <= 26; i++) { const t = i / 26; pts.push([cx - 1 - 9 * t, (1 - t) * 104 + t * 158 - 4 * 52 * t * (1 - t), zw + 2 + 2.5 * t]); }
-    tube(S, pts, 0.75, '#d6d9db', M.METAL, 10); }
-  // repisa de cristal y botes
-  rb(S, x0 + 0.5, 120, z0 + 44, x0 + 10, 121.2, z0 + 66, 0.4, '#e6eef0', M.LACQ);
-  for (const [z, h, c] of [[z0 + 48, 17, '#3d4a52'], [z0 + 54.5, 14, '#e9e4da'], [z0 + 60.5, 12, '#7d8f6a']])
-    lathe(S, x0 + 5, 121.2, z, [[0, 0], [2.4, 0], [2.6, 1], [2.6, h - 3], [1.3, h - 1.5], [1.1, h], [0, h]], c, M.LACQ, 18);
-  colF.push([x0, z0, x1 + 1, z1]);
+  // piezas cuyo acabado elige la paleta del baño: 1 plato, 2 inodoro, 3 lavabo, 4 seno del lavabo, 5 grifería y metales
+  const SL = k => M.SLOT + k * 0.001, PAL = '#ffffff';
+  const S = B.F, GS = B.GF, GL = '#dfe7ea', BK = '#1b1c1e', OAK = '#c9a273', OAK2 = '#bb935f', WHT = '#f6f6f3';
+  // ---------- ducha ----------
+  // plato elevado 15 cm sobre un zócalo alicatado; la mampara sube con él
+  const sx0 = 487, sx1 = 557, sz0 = 700, sz1 = 822, LIFT = 15, ty1 = LIFT + 3.2;                   // 70 cm desde la pared de la ventana
+  box(S, sx0 + 0.6, 0, sz0, sx1, LIFT, sz1, '#ffffff', M.WALL);                                            // zócalo
+  box(S, sx0 + 0.6, 0, sz1 - 0.5, 517, LIFT, 862, '#ffffff', M.WALL);
+  rb(S, sx0, LIFT, sz0, sx1, ty1, sz1, 1.0, PAL, SL(1), { seg: 2 });                                         // plato
+  rb(S, sx0, LIFT, sz1 - 2, 517, ty1, 862, 1.0, PAL, SL(1), { seg: 2 });                                      // plato cortado a medida junto al bajante
+  rb(S, sx0 + 14, ty1 - 0.15, 755, sx0 + 26, ty1 + 0.15, 767, 0.2, PAL, SL(5));                            // sumidero
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) box(S, sx0 + 15.5 + i * 2.6, ty1 + 0.15, 756.5 + k * 2.6, sx0 + 16.7 + i * 2.6, ty1 + 0.2, 757.7 + k * 2.6, '#5e6366', M.METAL);
+  const gz1 = sz0 + 72, gy = 200 + LIFT, gx = sx0 + 2.6;                                              // línea de los fijos, sobre el plato
+  box(GS, gx, ty1, sz0 + 1.5, gx + 0.8, gy - 3, gz1, GL, M.GLASS);                                       // panel fijo de 72
+  rb(S, gx - 0.9, ty1, sz0, gx + 1.7, gy, sz0 + 2.2, 0.3, PAL, SL(5));                                    // perfil a pared
+  box(GS, gx, ty1, sz1, gx + 0.8, gy - 3, 860.5, GL, M.GLASS);                                           // panel fijo de 40, hasta la pared sur
+  rb(S, gx - 0.9, ty1, 859.8, gx + 1.7, gy, 862, 0.3, PAL, SL(5));                                        // perfil a pared
+  // barra estabilizadora al techo (hacia la pared del fondo chocaría con la ventana)
+  const bz = gz1 - 16;
+  rod(S, [gx + 0.4, gy - 4, bz], [gx + 0.4, H, bz], 0.75, PAL, SL(5), 10);
+  rb(S, gx - 0.2, gy - 6.5, bz - 2.5, gx + 2, gy - 1.5, bz + 2.5, 0.5, PAL, SL(5));                       // pinza
+  lathe(S, gx + 0.4, H - 1.6, bz, [[0, 0], [2.4, 0], [2.4, 1.6], [0, 1.6]], PAL, SL(5), 16);              // roseta
+  // puerta corredera que cierra el hueco de 50 cm: corre por fuera, por delante del panel grande
+  { const dx = sx0 + 0.4, dz0 = gz1 - 4, dz1 = sz1 + 4;                                                // la hoja apoya en el borde del plato
+    rb(S, sx0 - 0.4, gy - 3, sz0, gx + 1.6, gy, 862, 0.4, PAL, SL(5));                                     // guía superior de pared a pared
+    box(GS, dx, ty1 + 0.6, dz0 + 1.2, dx + 0.8, gy - 4.5, dz1 - 1.2, GL, M.GLASS);                           // hoja de 58 cm
+    for (const z of [dz0, dz1 - 1.2]) rb(S, dx - 0.3, ty1 + 0.6, z, dx + 1.1, gy - 4.5, z + 1.2, 0.3, PAL, SL(5));   // perfiles de la hoja
+    for (const z of [dz0 + 8, dz1 - 8]) rb(S, dx - 0.6, gy - 6.5, z - 2, dx + 1.4, gy - 3, z + 2, 0.5, PAL, SL(5));   // carros
+    rb(S, dx - 0.4, ty1, dz1 - 3, gx - 0.3, ty1 + 1.2, dz1 + 2, 0.3, PAL, SL(5));                           // guía inferior
+    const hx = dx - 3.6, hz = dz0 + 5;                                                                        // tirador de barra
+    rod(S, [hx, LIFT + 95, hz], [hx, LIFT + 135, hz], 0.7, PAL, SL(5), 12);
+    for (const y of [LIFT + 99, LIFT + 131]) rod(S, [hx, y, hz], [dx, y, hz], 0.45, PAL, SL(5), 8); }
+  // rociador cuadrado empotrado en el techo
+  rb(S, 507, H - 1.2, 746, 537, H + 0.5, 776, 0.4, PAL, SL(5), { seg: 2 });
+  box(S, 509, H - 1.35, 748, 535, H - 1.2, 774, '#2c2d30', M.PAINT);
+  // dos baldas de esquina (cuarto de círculo) entre el bajante y la pared sur, a 120 y 148 cm del suelo, con cosméticos
+  for (const [y, items] of [[120, [[-6, -14, 17, '#f1ede6'], [-12, -8.5, 20, '#d9c7a8'], [-15.5, -3.2, 14, '#3b3f44']]],
+                            [148, [[-5.5, -12, 13, '#7d8f6a'], [-12.5, -5.5, 9, '#f4f1ea']]]]) {
+    lathe(S, 517, y, 862, [[0, 0], [22, 0], [22, 2], [0, 2]], '#f2f1ed', M.LACQ, 18, { a0: Math.PI, a1: Math.PI * 1.5 });
+    for (const [dx, dz, h, c] of items)
+      lathe(S, 517 + dx, y + 2, 862 + dz, [[0, 0], [2.6, 0], [2.8, 1], [2.8, h - 3.5], [1.4, h - 1.8], [1.1, h], [0, h]], c, M.LACQ, 18);
+  }
+  colF.push([sx0 - 4, sz0, sx1, sz1], [sx0 - 4, sz1, 517, 862]);   // incluye el tirador
+
+  // ---------- mueble de lavabo (pared norte, junto a la pared del pasillo) ----------
+  const vx0 = 357.5, vx1 = 427.5, vz0 = 700, vz1 = 746, vm = (vx0 + vx1) / 2;                       // 70 cm de ancho
+  rb(S, vx0 + 0.5, 6, vz0, vx1 - 0.5, 82, vz1 - 1.6, 0.4, OAK, M.WOOD);                                  // casco
+  box(S, vx0 + 2, 0, vz0, vx1 - 2, 6, vz1 - 4, '#3a3027');                                                // zócalo retranqueado
+  const dy = [[7, 31], [31.4, 56], [56.4, 81.5]];
+  for (const [y0, y1] of dy) {
+    rb(S, vx0 + 0.7, y0, vz1 - 1.8, vx1 - 0.7, y1, vz1, 0.3, OAK2, M.WOOD, { seg: 2 });                     // frentes
+    rb(S, vm - 14, y1 - 6.5, vz1, vm + 14, y1 - 5, vz1 + 1.8, 0.5, PAL, SL(5));                            // tiradores
+  }
+  rb(S, vx0, 81.5, vz0, vx1, 85.5, vz1 + 1, 1.2, PAL, SL(3), { seg: 2 });                                // lavabo integrado
+  rb(S, vm - 21, 85.45, vz0 + 13, vm + 21, 85.55, vz1 - 4, 3.5, PAL, SL(4), { seg: 3 });         // seno
+  lathe(S, (vx0 + vx1) / 2, 85.56, vz0 + 26, [[1.6, 0], [0, 0]], PAL, SL(5), 18);                 // desagüe
+  { const fx = (vx0 + vx1) / 2, fz = vz0 + 7;                                                             // monomando negro
+    lathe(S, fx, 85.5, fz, [[0, 0], [2.3, 0], [2.3, 1.2], [1.8, 1.6], [0, 1.6]], PAL, SL(5), 18);
+    rb(S, fx - 1.8, 86.5, fz - 1.8, fx + 1.8, 99, fz + 1.8, 0.5, PAL, SL(5));
+    rb(S, fx - 1.6, 95.5, fz, fx + 1.6, 98.5, fz + 9.5, 0.5, PAL, SL(5));
+    rb(S, fx - 0.8, 99, fz - 2, fx + 0.8, 101, fz + 6, 0.4, PAL, SL(5), { pitch: -0.2 }); }
+  lathe(S, vx1 - 7, 85.5, vz0 + 9, [[0, 0], [3.4, 0], [3.6, 10], [3.2, 10], [3.1, 1], [0, 1]], '#3a3c40', M.PAINT, 20);   // vaso
+  { const dx = vx0 + 7, dz = vz0 + 8;                                                                     // difusor y velita sobre la encimera
+    lathe(S, dx, 85.5, dz, [[0, 0], [2.8, 0], [2.8, 6], [1, 7.5], [0.8, 9], [0, 9]], '#e9e4da', M.LACQ, 16);
+    for (const [ddx, ddz, tilt] of [[-0.6, 0, 0.15], [0.5, 0.4, -0.12], [0, -0.6, 0.05], [0.3, 0.2, 0.22]])
+      rod(S, [dx + ddx * 0.3, 93.8, dz + ddz * 0.3], [dx + ddx + Math.sin(tilt) * 9, 103.3, dz + ddz + Math.cos(tilt) * 0.6], 0.18, '#2a2420', M.WOOD, 5);
+    lathe(S, dx + 7.5, 85.5, dz + 2, [[0, 0], [2.6, 0], [2.6, 3.4], [0, 3.4]], '#f4f1ea', M.PAINT, 16); }
+  colF.push([vx0, vz0, vx1, vz1 + 2]);
+  // espejo redondo retroiluminado
+  { const mx = vm, my = 156, mr = 28;                                                                   // centrado sobre el mueble
+    lathe(S, mx, my, vz0, [[0, 0], [mr - 0.5, 0], [mr - 0.5, 2.2], [0, 2.2]], '#2a2b2d', M.PAINT, 48, { pitch: Math.PI / 2 });
+    lathe(S, mx, my, vz0 + 2.25, [[mr, 0], [0, 0]], '#d4d6d8', M.MIRROR, 48, { pitch: Math.PI / 2 });
+    tube(S, Array.from({ length: 49 }, (_, k) => { const a = k / 48 * Math.PI * 2; return [mx + Math.cos(a) * (mr - 0.4), my + Math.sin(a) * (mr - 0.4), vz0 + 1]; }), 0.55, '#f3f7ff', M.EMIT, 6, false);
+    for (let k = 1; k <= 4; k++) {                                                                       // halo sobre el azulejo
+      const r0 = mr + (k - 1) * 1.6, r1 = mr + k * 1.6, c = ['#fbf7f0', '#f0e6d6', '#e7dac5', '#e0d1ba'][k - 1];
+      lathe(S, mx, my, vz0 + 0.15 + k * 0.01, [[r1, 0], [r0, 0]], c, M.EMIT, 48, { pitch: Math.PI / 2 }); } }
+
+  // ---------- inodoro (pared norte) con armario colgado encima ----------
+  { const cx = (vx1 + sx0) / 2, z0 = vz0;                                                              // centrado entre mueble y mampara
+    rb(S, cx - 18, 38, z0, cx + 18, 79, z0 + 17, 4, PAL, SL(2), { seg: 3 });                               // cisterna
+    rb(S, cx - 5, 79, z0 + 6, cx + 5, 79.6, z0 + 11, 0.3, PAL, SL(5));                                      // pulsador
+    rb(S, cx - 11, 0, z0 + 15, cx + 11, 36, z0 + 58, 7, PAL, SL(2), { seg: 3 });                            // pie
+    rb(S, cx - 18, 26, z0 + 13, cx + 18, 40, z0 + 66, 12, PAL, SL(2), { seg: 3 });                          // taza
+    rb(S, cx - 18.3, 40, z0 + 13, cx + 18.3, 43, z0 + 66.5, 12, PAL, SL(2), { seg: 3 });                     // tapa
+    colF.push([cx - 18, z0, cx + 18, z0 + 67]);
+    const ax0 = cx - 18, ax1 = cx + 18, ay0 = 150, ay1 = 225, az1 = z0 + 25;                               // armario de roble (36 cm, cabe sin tocar la mampara)
+    rb(S, ax0, ay0, z0, ax1, ay1, az1 - 1.6, 0.4, OAK, M.WOOD);
+    rb(S, ax0 + 0.3, ay0 + 22.4, az1 - 1.8, ax1 - 0.3, ay1 - 0.3, az1, 0.3, OAK2, M.WOOD, { seg: 2 });      // puerta
+    rb(S, ax0 + 0.3, ay0 + 0.3, az1 - 1.8, ax1 - 0.3, ay0 + 22, az1, 0.3, OAK2, M.WOOD, { seg: 2 });        // cajón
+    rb(S, ax1 - 4.5, ay0 + 40, az1, ax1 - 3, ay0 + 66, az1 + 1.8, 0.5, PAL, SL(5));                        // tirador vertical
+    rb(S, cx - 8, ay0 + 13.5, az1, cx + 8, ay0 + 15, az1 + 1.8, 0.5, PAL, SL(5));                          // tirador del cajón
+  }
+
 }
 
-// washbasin unit against the north wall, east end: bowed front, marble top, mirror and light box above
-fx(495, 0, 700, 551, 80, 728, '#f4f3ef');
-cyl(B.S, 523, 0, 728, 21, 80, '#f4f3ef', M.PAINT, 28);
-colS.push([502, 728, 544, 749]);
-box(B.S, 521, 40, 748.5, 525, 43, 750.5, CHROME, M.METAL);
-box(B.S, 493, 80, 700, 553, 84, 730, '#e9e4dc', M.GRANITE);
-cyl(B.S, 523, 80, 728, 23, 4, '#e9e4dc', M.GRANITE, 28);
-cyl(B.S, 523, 84, 724, 16, 1.2, '#ffffff', M.PAINT, 28);
-cyl(B.S, 523, 85.2, 724, 12.5, 0.2, '#b9bec2', M.METAL, 28);
-box(B.S, 520, 84, 702, 526, 98, 707, CHROME, M.METAL); box(B.S, 521.5, 95, 702, 524.5, 98, 715, CHROME, M.METAL);
-box(B.S, 491, 64, 708, 493, 67, 728, CHROME, M.METAL);
-box(B.S, 498, 100, 700, 548, 188, 702.5, '#cccccc', M.MIRROR);
-box(B.S, 495, 188, 700, 551, 200, 716, '#f6f5f1');
-for (const x of [508, 523, 538]) cyl(B.S, x, 187.6, 709, 2.4, 0.4, '#fffbe9', M.EMIT, 12);
-// toilet against the south wall, facing north, beside the duct
-box(B.S, 472, 36, 847, 508, 78, 862, PORC); box(B.S, 470, 78, 845, 510, 80, 862, '#f1f1ed');
-cyl(B.S, 490, 0, 828, 14, 38, PORC, M.PAINT, 22, 17);
-cyl(B.S, 490, 38, 826, 19, 3, '#f1f1ed', M.PAINT, 22);
-colS.push([471, 808, 509, 862]);
 // service duct (bajante) boxed in the south-east corner, tiled like the walls
 box(B.S, 517, 0, 822, 557, H, 862, '#ffffff', M.WALL);
 colS.push([517, 822, 557, 862]);
@@ -1530,6 +1595,8 @@ uniform vec3 uCam; uniform float uExp; uniform float uStucco;
 uniform int uNR; uniform vec4 uRoom[8]; uniform vec4 uRoomA[8]; uniform vec3 uRoomC[8]; uniform vec3 uRoomAmb[8];
 uniform int uNL; uniform vec4 uLight[14]; uniform vec4 uLightC[14];
 uniform sampler2D uAO; uniform vec2 uScr; uniform float uAOOn;
+uniform vec4 uBath; uniform vec3 uBathW; uniform vec3 uBathA; uniform vec3 uBathF; uniform vec4 uBathT; uniform int uBathRoom;
+uniform vec3 uSlotC[6]; uniform vec4 uSlotF[6];
 uniform sampler2D uArt; uniform vec4 uArtR; uniform float uArtOn;
 uniform sampler2D uArt1; uniform vec4 uArtR1; uniform float uArtOn1;
 uniform sampler2D uArt2; uniform vec4 uArtR2[3]; uniform vec4 uArtA2[3]; uniform float uArtOn2;
@@ -1573,6 +1640,35 @@ vec3 brick(vec2 p){
   vec3 mc=vec3(0.74,0.69,0.61);
   return mix(vec3(0.63,0.33,0.23), mix(mc,bc,mm), AA);
 }
+// Paletas del baño (Propuesta): revestimiento de paredes y suelo según el patrón elegido
+vec3 bathWall(vec2 p, vec3 N, out float sp){
+  vec3 c=uBathW;
+  if(uBath.w>0.5 && N.z>0.5 && (uBath.w>1.5 || vP.x<486.0)) c=uBathA;    // pared de acento (1: lavabo e inodoro · 2: toda la pared)
+  int pt=int(uBath.y+0.5); vec2 sz=uBathT.xy;
+  if(pt==0){ sp=0.32; return tiles(p,sz,c*(0.96+0.06*fbm(p*0.03)),c*0.8,0.16,0.02); }          // porcelánico gran formato
+  if(pt==1){ sp=0.5;                                                                            // mármol con vetas
+    float n=fbm(p*0.012+vec2(fbm(p*0.006+3.1),fbm(p*0.007+7.3))*2.6);
+    float v=1.0-smoothstep(0.0,0.028,abs(n-0.52)), v2=1.0-smoothstep(0.0,0.012,abs(fbm(p*0.03+11.0)-0.5));
+    vec3 mb=c*(0.97+0.05*fbm(p*0.05)); mb=mix(mb,c*vec3(0.6,0.61,0.64),v*0.75*AA); mb=mix(mb,c*0.76,v2*0.35*AA);
+    return tiles(p,sz,mb,c*0.86,0.1,0.0); }
+  if(pt==2){ sp=0.07;                                                                           // microcemento continuo
+    float n=fbm(p*0.018), t=vnoise(vec2(p.x*0.04+p.y*0.02,p.y*0.09-p.x*0.03));
+    return c*(0.9+0.16*n+0.05*t); }
+  sp=0.6; vec2 cc=floor(p/sz); float h=h21(cc+1.7);                                             // zellige esmaltado
+  return tiles(p,sz,c*(0.84+0.26*h)*(0.95+0.08*mix(0.5,vnoise(p*0.6),AA)),c*0.7,0.28,0.0);
+}
+vec3 bathFloor(vec2 p, out float sp){
+  vec3 c=uBathF; int pt=int(uBath.z+0.5); vec2 sz=uBathT.zw;
+  if(pt==0){ sp=0.1; return tiles(p,sz,c*(0.95+0.08*fbm(p*0.05)),c*0.76,0.22,0.025); }        // porcelánico
+  if(pt==1){ sp=0.16;                                                                            // porcelánico imitación madera, a matajunta
+    float row=floor(p.y/sz.y); vec2 q=vec2(p.x+mod(row,2.0)*sz.x*0.5,p.y);
+    float h=h21(floor(q/sz)+5.3); vec3 w=c*(0.82+0.3*h)*(0.85+0.2*fbm(vec2(q.x*0.08,q.y*1.2)+h*20.0));
+    return tiles(q,sz,w,c*0.55,0.18,0.0); }
+  if(pt==2){ sp=0.14; vec3 b=c*(0.95+0.05*fbm(p*0.1));                                         // terrazo
+    b=mix(b,c*0.55,step(0.8,vnoise(p*1.3))*AA); b=mix(b,vec3(0.55,0.42,0.33),step(0.85,vnoise(p*2.1+9.0))*AA*0.8);
+    return tiles(p,sz,b,c*0.85,0.12,0.0); }
+  sp=0.06; return c*(0.9+0.14*fbm(p*0.02)+0.04*vnoise(p*0.2));                                 // microcemento continuo
+}
 void main(){
   int m=int(floor(vM+0.0005)); float prm=(vM-float(m))*1000.0;
   vec3 N=normalize(vN);
@@ -1587,13 +1683,14 @@ void main(){
   int room=roomAt(q,9.0); if(room<0 && m!=1) room=roomAt(q,14.0);
   vec2 wuv=vec2(abs(N.x)>0.5?vP.z:vP.x, vP.y);
   bool horiz=abs(N.y)>0.5;
-  vec3 base=vC; float spec=0.04, shin=24.0; vec3 emit=vec3(0.0);
+  vec3 base=vC; float spec=0.04, shin=24.0; vec3 emit=vec3(0.0); float slotM=0.0, slotE=0.0;
   if(m==1){
     if(horiz) base=vec3(0.30,0.29,0.28);
     else if(room<0) base=brick(wuv);
     else {
       vec4 A=uRoomA[room]; vec3 wc=uRoomC[room]; int wt=int(A.x+0.5);
-      if(wt==0) base=wc*(0.95+0.07*fbm(wuv*0.04));
+      if(room==uBathRoom && uBath.x>0.5){ float sp; base=bathWall(wuv,N,sp); spec=sp; shin=60.0; }
+      else if(wt==0) base=wc*(0.95+0.07*fbm(wuv*0.04));
       else if(wt==1 && uStucco<0.5) base=wc*(0.95+0.07*fbm(wuv*0.04));
       else if(wt==1){
         // Venetian stucco: warped, cloudy layers of the same tone, fine trowel marks and a burnished sheen
@@ -1621,6 +1718,7 @@ void main(){
     }
   }
   else if(m==2){ base=parquet(vP.xz,vC); spec=0.0; }
+  else if(m==3 && room==uBathRoom && uBath.x>0.5){ float sp; base=bathFloor(vP.xz,sp); spec=sp; shin=40.0; }
   else if(m==3){ vec2 sz=vec2(prm>1.0?prm:33.0); base=tiles(vP.xz,sz,vC,vC*0.72,0.4,0.06);
     base*=0.92+0.16*mix(0.5,vnoise(vP.xz*1.7),AA); spec=0.0; }
   else if(m==4) base=brick(horiz?vP.xz:wuv);
@@ -1653,6 +1751,7 @@ void main(){
   else if(m==20){ base*=0.55+0.8*fbm(vP.xz*0.02+vP.y*0.03); }
   else if(m==21){ base*=0.8+0.2*step(0.5,fract(vP.y/4.5)); }
   else if(m==22){ spec=0.12; shin=160.0; }
+  else if(m==25){ int k=clamp(int(prm+0.5),0,5); vec4 f=uSlotF[k]; base=uSlotC[k]*(k==4?0.9:1.0); spec=f.x; shin=f.y; slotM=f.z; slotE=f.w; }
   else if(m==24){ // pelo: hebras finas (ruido estirado) y brillo suave; el pelo negro tiene reflejos cálidos
     float s1=vnoise(vec2(vP.x*2.3+vP.z*0.7, vP.y*0.55)), s2=vnoise(vec2(vP.z*2.3-vP.x*0.6, vP.y*0.6+7.0)), s3=vnoise(vP.xz*0.9+vP.y*0.4);
     float nf=mix(mix(s1,s2,0.5),s3,0.35), lum=dot(base,vec3(0.33));
@@ -1697,17 +1796,17 @@ void main(){
   float ssao = uAOOn>0.5 ? texture(uAO, gl_FragCoord.xy/uScr).r : 1.0;
   Ld *= mix(1.0, ssao, m==24 ? 0.45 : 0.92); Ls *= mix(1.0, ssao, 0.6);
   // glossy surfaces reflect a soft version of the room: bright ceiling above, the room's walls around, warm floor below
-  if(m==7||m==8||m==10||m==13||m==22){
+  if(m==7||m==8||m==10||m==13||m==22||m==25){
     vec3 Rv=reflect(-V,N);
     vec3 wr= room>=0 ? toLin(uRoomC[room]) : vec3(0.6);
     vec3 env=mix(wr*0.45, vec3(0.92,0.9,0.86), smoothstep(0.05,0.75,Rv.y));
     env=mix(env, vec3(0.28,0.16,0.08), smoothstep(-0.05,-0.6,Rv.y));
     float fr=0.04+0.96*pow(1.0-max(dot(N,V),0.0),5.0);
     float lv=clamp(dot(Ld,vec3(0.3333)),0.0,1.4);
-    if(m==10) Ls+=env*mix(c,vec3(1.0),fr)*0.45*lv;
-    else Ls+=env*fr*(m==8?0.55:(m==22?0.7:(m==13?0.2:0.08)))*lv;
+    if(m==10||(m==25&&slotM>0.5)) Ls+=env*mix(c,vec3(1.0),fr)*0.45*lv;
+    else Ls+=env*fr*(m==25?slotE:(m==8?0.55:(m==22?0.7:(m==13?0.2:0.08))))*lv;
   }
-  vec3 cl=c*Ld*ao*(m==10?0.6:1.0)+Ls+toLin(emit);
+  vec3 cl=c*Ld*ao*((m==10||(m==25&&slotM>0.5))?0.6:1.0)+Ls+toLin(emit);
   // fabric: soft sheen at grazing angles, the velvety look of upholstery
   if(m==12||m==14){ float sh=pow(1.0-abs(dot(N,V)),2.5); cl+=c*Ld*ao*sh*0.35; }
   if(m==24){ float sh=pow(1.0-abs(dot(N,V)),2.0); cl+=(c*0.8+vec3(0.045,0.035,0.028))*Ld*ao*sh*0.6; }
@@ -1971,7 +2070,7 @@ function mul(a, b) { const r = new Array(16); for (let i = 0; i < 4; i++) for (l
 
 const P = { x: 290, z: 1160, yaw: 0, pitch: -0.04 };
 const ORB = { yaw: 0.65, pitch: 0.95, r: 1650, tx: 370, tz: 560 };
-let mode = 'walk', scene = 'actual', doorsOn = true;
+let mode = 'walk', scene = 'propuesta', doorsOn = true;   // arranca en la Propuesta
 const RAD = 18, EYE = 160;
 const hit = (x, z, c) => x + RAD > c[0] && x - RAD < c[2] && z + RAD > c[1] && z - RAD < c[3];
 function blocked(x, z) {
@@ -2039,6 +2138,7 @@ const roomNameEl = document.getElementById('roomName'), roomDimsEl = document.ge
 function setScene(key) {
   if (!SD[key]) return;
   scene = key; sceneEl.value = key;
+  document.getElementById('bathRow').hidden = key !== 'propuesta';
   if (blocked(P.x, P.z)) { // step out of any piece we would now be standing inside
     for (let r = 10; r < 200; r += 10) { let done = false;
       for (let a = 0; a < 16 && !done; a++) { const x = P.x + Math.cos(a / 8 * Math.PI) * r, z = P.z + Math.sin(a / 8 * Math.PI) * r; if (roomOf(x, z) >= 0 && !blocked(x, z)) { P.x = x; P.z = z; done = true; } }
@@ -2061,6 +2161,54 @@ function applyWallColor(hexc) {
 }
 wallEl.addEventListener('input', () => applyWallColor(wallEl.value));
 wallResetEl.addEventListener('click', () => applyWallColor(null));
+// por defecto, paredes blancas; «Color original» devuelve el estuco amarillo
+const WALL_START = '#f5f5f2';
+wallEl.value = WALL_START; applyWallColor(WALL_START);
+
+/* Paletas del baño (solo en la Propuesta), tomando como punto de partida la referencia de baño gris con roble y negro.
+   Pared (wp): 0 porcelánico gran formato · 1 mármol · 2 microcemento · 3 zellige. Suelo (fp): 0 porcelánico · 1 imitación
+   madera · 2 terrazo · 3 microcemento. Tamaños de pieza en cm [ancho, alto] / [largo, ancho]. Acabados: [color, brillo, dureza, metal, reflejo]. */
+const FIN = {
+  negroMate: ['#1c1d1f', 0.25, 30, 0, 0.15], cromo: ['#c9ccce', 0.9, 90, 1, 0], laton: ['#b08d57', 0.5, 40, 1, 0],
+  oro: ['#c4a262', 0.55, 45, 1, 0], acero: ['#a6aaad', 0.4, 28, 1, 0],
+  ceramica: [null, 0.7, 80, 0, 0.5], mate: [null, 0.15, 20, 0, 0.1], resina: [null, 0.05, 16, 0, 0.05],
+};
+const BATH_PALETTES = [
+  { id: 'antracita', name: 'Gris antracita', on: 1, wall: '#a3a19c', accent: '#585b5d', acc: 2, wp: 0, wt: [120, 60], floor: '#7e7e7d', fp: 0, ft: [60, 60],
+    tray: '#f1f1ee', toilet: '#f8f8f6', basin: '#f8f8f6', san: 'ceramica', fit: 'negroMate' },
+  { id: 'marmol', name: 'Mármol y madera', on: 1, wall: '#efedea', accent: '#efedea', acc: 0, wp: 1, wt: [60, 120], floor: '#a5714a', fp: 1, ft: [120, 20],
+    tray: '#f4f4f1', toilet: '#f8f8f6', basin: '#f8f8f6', san: 'ceramica', fit: 'negroMate' },
+  { id: 'arena', name: 'Arena y latón', on: 1, wall: '#d4c7b3', accent: '#d4c7b3', acc: 0, wp: 0, wt: [60, 30], floor: '#ab9a80', fp: 0, ft: [60, 60],
+    tray: '#dcd2c4', toilet: '#f8f8f6', basin: '#f8f8f6', san: 'ceramica', fit: 'laton' },
+  { id: 'salvia', name: 'Verde salvia', on: 1, wall: '#8fa388', accent: '#8fa388', acc: 0, wp: 3, wt: [7.5, 30], floor: '#e5e0d6', fp: 2, ft: [60, 60],
+    tray: '#f4f4f1', toilet: '#f8f8f6', basin: '#f8f8f6', san: 'ceramica', fit: 'oro' },
+  { id: 'micro', name: 'Microcemento', on: 1, wall: '#c5bfb6', accent: '#c5bfb6', acc: 0, wp: 2, wt: [60, 60], floor: '#a59e94', fp: 3, ft: [60, 60],
+    tray: '#b8b1a7', toilet: '#f8f8f6', basin: '#f8f8f6', san: 'ceramica', fit: 'acero' },
+  { id: 'noche', name: 'Negro y oro', on: 1, wall: '#333537', accent: '#262729', acc: 1, wp: 0, wt: [120, 60], floor: '#47494b', fp: 0, ft: [60, 60],
+    tray: '#2d2e30', toilet: '#2b2c2e', basin: '#2b2c2e', san: 'mate', fit: 'oro' },
+  { id: 'original', name: 'Azulejo actual', on: 0, wall: '#dbcbb2', accent: '#dbcbb2', acc: 0, wp: 0, wt: [25, 33], floor: '#7d8b95', fp: 0, ft: [40, 40],
+    tray: '#f3f3f0', toilet: '#f8f8f6', basin: '#f8f8f6', san: 'ceramica', fit: 'negroMate' },
+];
+const bathPalEl = document.getElementById('bathPal'), bathChipsEl = document.getElementById('bathChips');
+bathPalEl.innerHTML = BATH_PALETTES.map(b => `<option value="${b.id}">${b.name}</option>`).join('');
+const uBathL = U('uBath');
+let bathCur = BATH_PALETTES[0];
+function applyBathPalette(id) {
+  const b = BATH_PALETTES.find(q => q.id === id) || BATH_PALETTES[0];
+  bathCur = b; bathPalEl.value = b.id;
+  gl.useProgram(prog);
+  gl.uniform3fv(U('uBathW'), hex(b.wall)); gl.uniform3fv(U('uBathA'), hex(b.accent)); gl.uniform3fv(U('uBathF'), hex(b.floor));
+  gl.uniform4f(U('uBathT'), b.wt[0], b.wt[1], b.ft[0], b.ft[1]);
+  gl.uniform1i(U('uBathRoom'), RI.bano);
+  const f = FIN[b.fit], sn = FIN[b.san], tr = FIN.resina;
+  const C = [[1, 1, 1], hex(b.tray), hex(b.toilet), hex(b.basin), hex(b.basin), hex(f[0])].flat();
+  const Fp = [[0, 0, 0, 0], [tr[1], tr[2], tr[3], tr[4]], [sn[1], sn[2], sn[3], sn[4]], [sn[1], sn[2], sn[3], sn[4]], [sn[1] * 0.6, sn[2], sn[3], sn[4]], [f[1], f[2], f[3], f[4]]].flat();
+  gl.uniform3fv(U('uSlotC'), C); gl.uniform4fv(U('uSlotF'), Fp);
+  bathChipsEl.innerHTML = [b.acc ? b.accent : null, b.wall, b.floor, b.tray, b.basin, f[0]].filter(Boolean).map(c => `<i style="background:${c}"></i>`).join('');
+  bathChipsEl.title = b.name;
+}
+bathPalEl.addEventListener('change', () => applyBathPalette(bathPalEl.value));
+applyBathPalette('antracita');
 function setMode(m) {
   mode = m;
   vWalk.setAttribute('aria-pressed', m === 'walk'); vAir.setAttribute('aria-pressed', m === 'air');
@@ -2183,7 +2331,7 @@ function frame(now) {
   }
   const view = lookAt(eye, target, [0, 1, 0]), vp = mul(persp(fov, asp, 5, 150000), view);
   const sc = SD[scene];
-  const opaque = () => { draw(D.S); if (mode === 'walk') draw(D.C); draw(sc.F); if (doorsOn) draw(D.D); };
+  const opaque = () => { draw(D.S); if (mode === 'walk') { draw(D.C); if (scene !== 'propuesta') draw(D.CN); } draw(sc.F); if (doorsOn) draw(D.D); };
   const aoOn = AO.ok && aoPass(vp, view, fov, asp, opaque);
   gl.viewport(0, 0, cv.width, cv.height);
   gl.clearColor(0.9, 0.8, 0.7, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -2191,6 +2339,7 @@ function frame(now) {
   gl.uniformMatrix4fv(uVP, false, new Float32Array(vp));
   gl.uniform3fv(uCam, eye);
   gl.uniform1f(uAOOn, aoOn ? 1 : 0); gl.uniform2f(uScr, cv.width, cv.height);
+  gl.uniform4f(uBathL, scene === 'propuesta' && bathCur.on ? 1 : 0, bathCur.wp, bathCur.fp, bathCur.acc);
   gl.disable(gl.BLEND); gl.depthMask(true);
   opaque();
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
