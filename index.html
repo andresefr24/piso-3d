@@ -658,7 +658,7 @@ function bathBasinToilet() {
 
 /* Propuesta · baño redistribuido según las referencias (estilo actual, griferías negras, madera de roble):
    entrando desde el pasillo, la ducha queda al fondo, bajo la ventana de la pared este; a la izquierda (pared norte),
-   el mueble de lavabo con espejo redondo retroiluminado y el inodoro con un armario colgado encima; la pared de la derecha (sur) queda libre.
+   el mueble de lavabo con espejo cuadrado retroiluminado y el inodoro con un armario colgado encima; la pared de la derecha (sur) queda libre.
    · Ducha: plato blanco de 70 × 122 cm (de la pared norte al bajante), cortado a medida para seguir junto al bajante
      hasta la pared sur, elevado 15 cm sobre un zócalo alicatado. Mampara cerrada en la línea del plato, de pared a pared:
      panel fijo de 72 cm con barra estabilizadora al techo, puerta corredera de 58 cm y panel fijo de 40 cm, en negro.
@@ -785,12 +785,14 @@ function bathWalkInShower() {
       rod(S, [dx + ddx * 0.3, VT + 8.3, dz + ddz * 0.3], [dx + ddx + Math.sin(tilt) * 9, VT + 17.8, dz + ddz + Math.cos(tilt) * 0.6], 0.18, '#2a2420', M.WOOD, 5);
     lathe(S, dx + 7.5, VT, dz, [[0, 0], [2.6, 0], [2.6, 3.4], [0, 3.4]], '#f4f1ea', M.PAINT, 16); }
   colF.push([vx0, vz0, vx1, vz1 + 2]);
-  // espejo redondo retroiluminado
-  { const mx = vm, my = 156, mr = 28;                                                                   // centrado sobre el mueble
-    lathe(S, mx, my, vz0, [[0, 0], [mr - 0.5, 0], [mr - 0.5, 2.2], [0, 2.2]], '#2a2b2d', M.PAINT, 48, { pitch: Math.PI / 2 });
-    lathe(S, mx, my, vz0 + 2.25, [[mr, 0], [0, 0]], '#d4d6d8', M.MIRROR, 48, { pitch: Math.PI / 2 });
-    tube(S, Array.from({ length: 49 }, (_, k) => { const a = k / 48 * Math.PI * 2; return [mx + Math.cos(a) * (mr - 0.4), my + Math.sin(a) * (mr - 0.4), vz0 + 1]; }), 0.55, '#f3f7ff', M.EMIT, 6, false);
-    lathe(S, mx, my, vz0 + 0.15, [[mr + 30, 0], [mr - 2, 0]], '#ffffff', M.HALO, 64, { pitch: Math.PI / 2 }); }
+  // espejo cuadrado retroiluminado de 70 × 70 cm
+  { const mx = vm, my = 156, h = 35;                                                                     // centrado sobre el mueble
+    box(S, mx - h + 0.6, my - h + 0.6, vz0, mx + h - 0.6, my + h - 0.6, vz0 + 2, '#2a2b2d', M.PAINT);
+    box(S, mx - h, my - h, vz0 + 2, mx + h, my + h, vz0 + 2.5, '#d4d6d8', M.MIRROR);
+    for (const k of [-1, 1]) { const e = k * (h - 0.4);
+      rod(S, [mx - h + 0.4, my + e, vz0 + 1], [mx + h - 0.4, my + e, vz0 + 1], 0.55, '#f3f7ff', M.EMIT, 6);
+      rod(S, [mx + e, my - h + 0.4, vz0 + 1], [mx + e, my + h - 0.4, vz0 + 1], 0.55, '#f3f7ff', M.EMIT, 6); }
+    box(S, vx0 + 0.1, my - h - 30, vz0 + 0.1, mx + h + 30, my + h + 30, vz0 + 0.15, '#ffffff', M.HALO); }
 
   // ---------- inodoro (pared norte) con armario colgado encima ----------
   { const cx = (vx1 + sx0) / 2, z0 = vz0;                                                              // centrado entre mueble y mampara
@@ -1846,7 +1848,8 @@ void surf(){
         if(A.w>0.0&&P.y>A.w&&P.y<A.w+7.0){ float pat=step(0.0,sin(wuv.x*0.9)*sin((P.y-A.w)*0.95+0.5));
           sB=mix(wc*0.55,wc*0.85,pat)*(wt==3?vec3(0.82,0.98,0.94):vec3(1.0,0.92,0.84)); } }
       else { sB=brick(wuv); sR=0.88; }
-      if(A.y>0.5&&P.y<7.5){ sH=0.0; sB=wood(wuv,vec3(0.62,0.40,0.21),3.0,0.36); sH+=smoothstep(7.5,6.9,P.y)*0.35; }
+      if(A.y>1.5&&P.y<7.5){ float w=max(px,0.25), e=clamp((7.5-P.y)/w,0.0,1.0)*clamp((P.y-6.95)/w+1.0,0.0,1.0)*min(0.55/w,1.0); sB=vec3(0.985,0.985,0.975)*(1.0-0.34*e)*(1.0-0.30*smoothstep(0.9,0.0,P.y)); sR=0.30; sH=0.0; }   // rodapié lacado en blanco (Propuesta)
+      else if(A.y>0.5&&P.y<7.5){ sH=0.0; sB=wood(wuv,vec3(0.62,0.40,0.21),3.0,0.36); sH+=smoothstep(7.5,6.9,P.y)*0.35; }
       if(A.z>0.5&&uStucco>0.5&&P.y>90.0&&P.y<97.0){ sB=vec3(0.94,0.92,0.87)*((P.y<91.0||P.y>96.0)?0.82:1.0); sR=0.4; } } }
   else if(m==2) sB=parquet(P.xz,vC);
   else if(m==3&&uRoomI==${RI.bano}&&uBath.x>0.5) sB=bathFloor(P.xz);
@@ -2081,7 +2084,7 @@ function mirrorsFrom(geo, room) {
 // halo del espejo retroiluminado: luz que se derrama sobre el azulejo
 const haloMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   vertexShader: 'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader: 'varying vec3 vP; void main(){ float r=length(vP.xy-vec2(3.97,1.56))-0.27; gl_FragColor=vec4(vec3(1.0,0.95,0.88)*0.55*exp(-max(r,0.0)*13.0)*smoothstep(0.30,0.12,r),1.0); }' });
+  fragmentShader: 'varying vec3 vP; void main(){ vec2 q=abs(vP.xy-vec2(3.97,1.56))-0.34; float r=length(max(q,0.0))+min(max(q.x,q.y),0.0); gl_FragColor=vec4(vec3(1.0,0.95,0.88)*0.55*exp(-max(r,0.0)*13.0)*smoothstep(0.30,0.12,r),1.0); }' });
 
 /* ---------- cielo ---------- */
 const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 48, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { uSun: { value: SUN } },
@@ -2458,7 +2461,7 @@ const BATH_PALETTES = [
 const bathPalEl = document.getElementById('bathPal'), bathChipsEl = document.getElementById('bathChips');
 bathPalEl.innerHTML = BATH_PALETTES.map(b => `<option value="${b.id}">${b.name}</option>`).join('');
 let bathCur = BATH_PALETTES[0];
-function bathUniform() { U.uBath.value.set(scene === 'propuesta' && bathCur.on ? 1 : 0, bathCur.wp, bathCur.fp, bathCur.acc); }
+function bathUniform() { U.uRoomA.value.forEach((v, i) => { v.y = ROOMS[i].bb * (scene === 'propuesta' ? 2 : 1); }); U.uBath.value.set(scene === 'propuesta' && bathCur.on ? 1 : 0, bathCur.wp, bathCur.fp, bathCur.acc); }
 function applyBathPalette(id) {
   const b = BATH_PALETTES.find(q => q.id === id) || BATH_PALETTES[0];
   bathCur = b; bathPalEl.value = b.id;
