@@ -45,6 +45,7 @@
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;overflow:hidden;background:var(--paper);color:var(--ink);font-family:var(--f-ui);-webkit-font-smoothing:antialiased}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none;background:var(--paper)}
+#gl.clic{cursor:pointer}
 #gl.drag{cursor:grabbing}
 .hud{position:fixed;z-index:2}
 .panel{background:var(--panel);border:1px solid var(--rule);border-radius:12px;box-shadow:var(--shadow);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
@@ -114,7 +115,7 @@ kbd{font:500 11px var(--f-ui);border:1px solid var(--rule);border-bottom-width:2
   <div class="brand">Piso · 12,09 m de fondo</div>
   <div class="room" id="roomName">Pasillo</div>
   <div class="dims" id="roomDims">1,14 m de ancho</div>
-  <div class="touchhint" id="touchHint">Arrastra a la izquierda para andar y a la derecha para mirar<span class="cred">Perra: modelo de <a href="https://sketchfab.com/3d-models/bernese-mountain-dog-3d-model-84c3b88665714631b4e9abd677bfe827" target="_blank" rel="noopener">iRahulRajput</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificado</span></div>
+  <div class="touchhint" id="touchHint">Arrastra a la izquierda para andar y a la derecha para mirar. Pulsa una cortina para abrirla o cerrarla, y el techo para apagar o encender la luz<span class="cred">Perra: modelo de <a href="https://sketchfab.com/3d-models/bernese-mountain-dog-3d-model-84c3b88665714631b4e9abd677bfe827" target="_blank" rel="noopener">iRahulRajput</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificado</span></div>
 </div>
 
 <div class="hud panel tr">
@@ -146,6 +147,7 @@ kbd{font:500 11px var(--f-ui);border:1px solid var(--rule);border-bottom-width:2
 <div class="hud panel br" id="help">
   <div id="helpWalk"><b>Paseo</b> · arrastra para mirar<br><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o flechas para moverte, <kbd>Shift</kbd> para ir rápido<br><kbd>M</kbd> cambia el mobiliario · <kbd>P</kbd> puertas · <kbd>V</kbd> vista aérea</div>
   <div id="helpAir" hidden><b>Vista aérea</b> · arrastra para girar<br>Rueda o pellizco para acercar<br><kbd>M</kbd> cambia el mobiliario · <kbd>P</kbd> puertas · <kbd>V</kbd> volver al paseo</div>
+  <div>Pulsa una cortina para abrirla o cerrarla, y el techo para apagar o encender la luz</div>
   <div class="cred">Perra: modelo de <a href="https://sketchfab.com/3d-models/bernese-mountain-dog-3d-model-84c3b88665714631b4e9abd677bfe827" target="_blank" rel="noopener">iRahulRajput</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificado</div>
 </div>
 
@@ -169,11 +171,11 @@ loadTxt.textContent = 'Montando paredes y muebles'; await pause();
  * ------------------------------------------------------------------ */
 const H = 250;
 const M = { PAINT:0, WALL:1, PARQ:2, TILE:3, BRICK:4, GLASS:5, EMIT:6, WOOD:7, LACQ:8, METAL:10, MIRROR:11,
-            FABRIC:12, LEATHER:13, CURTAIN:14, RUG:15, PAINTING:16, GRANITE:17, SKY:18, SHADOW:19, LEAF:20, SLATS:21, SCREEN:22, ART:23, FUR:24, SLOT:25, HALO:26, PELO:27, PERRA:28 };   // SLOT: acabado del baño que elige la paleta
+            FABRIC:12, LEATHER:13, CURTAIN:14, RUG:15, PAINTING:16, GRANITE:17, SKY:18, SHADOW:19, LEAF:20, SLATS:21, SCREEN:22, ART:23, FUR:24, SLOT:25, HALO:26, PELO:27, PERRA:28, PANA:29, CORTINA:30, PLAF:31 };   // SLOT: acabado del baño que elige la paleta
 const hex = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 const col = c => typeof c === 'string' ? hex(c) : c;
-const B = { S: [], C: [], CN: [], F: [], GS: [], GF: [], SH: [], D: [], GD: [], DK: [], GDK: [] };   // CN: molduras del techo (no salen en la Propuesta)   // structure, ceilings/upper, furniture, glass, furniture glass, shadows, door leaves, door glass
-const colS = []; let colF = [];                               // colliders [x0,z0,x1,z1]; colF belongs to the scenario being built
+const B = { S: [], C: [], CN: [], F: [], GS: [], GF: [], SH: [], D: [], GD: [], DK: [], GDK: [], CP: [], SL: [], GSL: [], SLP: [], GSLP: [] };   // CN: molduras del techo (no salen en la Propuesta)   // structure, ceilings/upper, furniture, glass, furniture glass, shadows, door leaves, door glass
+const colS = [], colSlide = [[], []]; let colF = [];                               // colliders [x0,z0,x1,z1]; colF belongs to the scenario being built
 const MAP_DOORS = [], MAP_WINS = [];
 let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 
@@ -195,7 +197,7 @@ function obox(T, cx, cy, cz, sx, sy, sz, r, c, m) {
 let SOFT = 0;
 function box(T, x0, y0, z0, x1, y1, z1, c, m = M.PAINT) {
   const mn = Math.min(x1 - x0, y1 - y0, z1 - z0);
-  if (SOFT && T === B.F && mn >= 1.2 && m !== M.EMIT) return rb(T, x0, y0, z0, x1, y1, z1, Math.min(SOFT, mn * 0.22), c, m, { seg: 2 });
+  if (SOFT && T === B.F && mn >= 1.2 && m !== M.EMIT && m !== M.PLAF) return rb(T, x0, y0, z0, x1, y1, z1, Math.min(SOFT, mn * 0.22), c, m, { seg: 2 });
   obox(T, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, 0, c, m);
 }
 
@@ -389,7 +391,7 @@ const ROOMS = [
   { k:'coc',   n:'Cocina',               d:'2,00 × 3,34 m',   lab:'COCINA',  r:[357,872,557,1206],fl:['#a9bea9', M.TILE + 0.033], wt:3, wc:'#ece6d5', bb:0, rail:0, band:150, amb:[0.17,0.17,0.17], corn:false },
 ];
 const RI = Object.fromEntries(ROOMS.map((r, i) => [r.k, i]));
-const WARM = [1.0, 0.80, 0.58], NEUT = [1.0, 0.94, 0.86];
+const WARM = [1.0, 0.66, 0.36], NEUT = [1.0, 0.78, 0.55];
 const LIGHTS = [
   ['dorm1', 102, 192, 190, 2.1, WARM], ['cto', 313, 238, 190, 2.0, NEUT], ['dorm2', 585, 192, 190, 2.4, WARM],
   ['salon', 300, 192, 540, 2.4, WARM], ['salon', 480, 215, 540, 1.3, WARM],
@@ -486,19 +488,20 @@ function opening(ax, LB, P0, P1, o) {
     LB(B.GS, a + 7, mid - 4, y0 + 8, y1 - 8, pc - 0.4, pc + 0.4, GLASS_C, M.GLASS);
     LB(B.GS, mid + 4, b - 7, y0 + 8, y1 - 8, pc - 0.4, pc + 0.4, GLASS_C, M.GLASS);
     LB(S, mid + 4, mid + 6, hy - 7, hy + 7, pc + inside * 3.5, pc + inside * 6, '#d9d9d9', M.METAL);
-  } else if (kind === 'slide') {
-    const pw = (b - a - 14) / 2 + 4, e1 = b - 7, e0 = e1 - pw;
+  } else if (kind === 'slide') for (const izq of [false, true]) {
+    const pw = (b - a - 14) / 2 + 4, e0 = izq ? a + 7 : b - 7 - pw, e1 = e0 + pw, S = izq ? B.SLP : B.SL, GS = izq ? B.GSLP : B.GSL, n0 = colS.length;
     for (const off of [-2.2 * inside, 2.2 * inside]) {
       const p0 = pc + off - 1.4, p1 = pc + off + 1.4;
       LB(S, e0, e0 + 5, 2, y1 - 8, p0, p1, WH); LB(S, e1 - 5, e1, 2, y1 - 8, p0, p1, WH);
       LB(S, e0, e1, 2, 12, p0, p1, WH); LB(S, e0, e1, y1 - 13, y1 - 8, p0, p1, WH);
-      LB(B.GS, e0 + 5, e1 - 5, 12, y1 - 13, pc + off - 0.3, pc + off + 0.3, GLASS_C, M.GLASS);
+      LB(GS, e0 + 5, e1 - 5, 12, y1 - 13, pc + off - 0.3, pc + off + 0.3, GLASS_C, M.GLASS);
       const em = (e0 + e1) / 2;
       LB(S, em - 1, em + 1, 12, y1 - 13, p0 + 0.5, p1 - 0.5, WH);
       for (let k = 1; k < 5; k++) { const yy = 12 + (y1 - 25) * k / 5; LB(S, e0 + 5, e1 - 5, yy - 1, yy + 1, p0 + 0.5, p1 - 0.5, WH); }
     }
-    LB(S, e0 + 1, e0 + 3, 95, 125, pc + inside * 3.6, pc + inside * 5.5, '#cfcfcf', M.METAL);
+    LB(S, izq ? e1 - 3 : e0 + 1, izq ? e1 - 1 : e0 + 3, 95, 125, pc + inside * 3.6, pc + inside * 5.5, '#cfcfcf', M.METAL);
     LB(S, e0, e1, 0, 1, pc - 4, pc + 4, WH, M.PAINT, true);
+    colSlide[izq ? 1 : 0].push(...colS.splice(n0));
   } else if (kind === 'french') {
     const w = (b - a - 14) / 2, ang = 102 * Math.PI / 180;
     for (const [ha, dir] of [[a + 7, 1], [b - 7, -1]]) {
@@ -870,15 +873,38 @@ for (const [x0, x1] of [[3, 6], [244, 247]]) {
   for (let z = -108; z < -18; z += 12) box(B.S, x0 + 0.7, 15, z - 0.8, x1 - 0.7, 84, z + 0.8, '#ecebe7', M.METAL);
 }
 colS.push([-5, -130, 255, -112], [-8, -130, 4, -16], [246, -130, 258, -16]);
-box(B.S, 214, 196, -20, 228, 214, -16, '#232323', M.METAL); cyl(B.S, 221, 200, -23, 3, 7, '#fff1d2', M.EMIT, 10);
+box(B.S, 214, 196, -20, 228, 214, -16, '#232323', M.METAL); cyl(B.S, 221, 200, -23, 3, 7, '#ffeabf', M.PLAF, 10);
 // ceiling light fittings
 for (const [k, x, y, z] of LIGHTS) {
-  if (k === 'cto') cyl(B.C, x, H - 6, z, 20, 6, '#fff7e8', M.EMIT, 24, 18);
-  else if (k === 'bano' || k === 'coc') cyl(B.C, x, H - 4, z, 16, 4, '#fff9ef', M.EMIT, 24);
-  else if (k === 'hall') cyl(B.C, x, H - 0.6, z, 5.5, 0.6, '#fff6e0', M.EMIT, 16);
-  else if (k !== 'terr') cyl(B.C, x, H - 4, z, 8, 4, '#efebe3', M.PAINT, 16);
+  if (k === 'cto') cyl(B.CN, x, H - 6, z, 20, 6, '#fff0d4', M.PLAF, 24, 18);
+  else if (k === 'bano' || k === 'coc') cyl(B.C, x, H - 4, z, 16, 4, '#fff1d8', M.PLAF, 24);
+  else if (k === 'hall') cyl(B.C, x, H - 0.6, z, 5.5, 0.6, '#ffefcc', M.PLAF, 16);
+  else if (k !== 'terr') cyl(B.CN, x, H - 4, z, 8, 4, '#efebe3', M.PAINT, 16);
 }
-for (const z of [870, 1080]) cyl(B.C, 290, H - 0.6, z, 5.5, 0.6, '#fff6e0', M.EMIT, 16);
+const PLAFON = Object.fromEntries(['dorm1', 'cto', 'salon', 'dorm2'].map(k => { const r = ROOMS[RI[k]].r; return [k, [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2, k === 'dorm2' ? 213 : 244]]; }));   // x, z y altura de la luz
+for (const k of ['dorm1', 'cto', 'salon']) { const [x, z] = PLAFON[k];
+  lathe(B.CP, x, H, z, [[0, -0.9], [11.5, -0.9], [11.5, 0]], '#f2eee6', M.PAINT, 48);                                        // base, separada del borde
+  lathe(B.CP, x, H, z, [[13.3, -2.6], [13.5, -3], [14.4, -3.1], [14.9, -2.7], [15, -2.2], [15, -1.3], [14.6, -0.9], [11, -0.9]], '#f1f1ef', M.PAINT, 64);   // aro blanco
+  lathe(B.CP, x, H, z, [[0, -2.75], [13.4, -2.65]], '#fff0d2', M.PLAF, 64);                                                           // difusor
+  lathe(B.CP, x, H, z, [[0, -0.25], [62, -0.25]], '#ffffff', M.HALO, 64);                                                             // luz de color sobre el techo
+}
+// ventilador con luz LEDUNI blanco liso en el dormitorio principal: florón, tija, plato de luz de 50 cm y tres palas transparentes abiertas (108 cm)
+{ const [x, z] = PLAFON.dorm2, T = B.CP, WHT = '#f3f3f1';
+  lathe(T, x, H, z, [[0, -9.2], [3, -9.2], [4.6, -8.6], [7, -6.6], [8.1, -4.4], [8.4, -2], [8.4, 0]], WHT, M.LACQ, 48);
+  lathe(T, x, H, z, [[1.7, -21], [1.7, -9]], WHT, M.LACQ, 24);
+  lathe(T, x, H, z, [[2.4, -11.4], [2.4, -9.6], [1.7, -9.4]], '#dcdcda', M.LACQ, 24);
+  lathe(T, x, H, z, [[23.5, -32.2], [23.7, -33], [24.5, -33.2], [25, -32.7], [25, -28.2], [24.7, -27.9], [24.7, -27.5], [25, -27.2], [25, -24.4], [24.3, -23.5], [9, -22.6], [8.4, -22], [8.4, -20.8], [7.6, -20], [1.7, -19.8]], WHT, M.LACQ, 80);
+  lathe(T, x, H, z, [[0, -32.5], [23.6, -32.2]], '#fff0d2', M.PLAF, 80);
+  for (let q = 0; q < 3; q++) { const g = { P: [], N: [] }, n = 26, a0 = 0.35 + q * Math.PI * 2 / 3, top = [], bot = [], ed = [[], []];
+    for (let i = 0; i <= n; i++) { const t = i / n, R = 16 + 38 * Math.pow(t, 0.92), a = a0 + 1.05 * t - 0.35 * t * t, w = (5.2 + 4.6 * Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.85))) * Math.sqrt(Math.max(0, 1 - Math.pow(t, 7)));
+      for (const [k, s] of [[0, -1], [1, 1]]) { const da = s * w * 0.72 / R, r = R + s * -w * 0.55, y = H - 21.4 + s * w * 0.17 + 1.6 * t; ed[k].push([x + Math.cos(a + da) * r, y, z + Math.sin(a + da) * r]); } }
+    for (let i = 0; i < n; i++) { const A = ed[0][i], Bb = ed[1][i], C = ed[1][i + 1], D = ed[0][i + 1], u = Bb.map((v, k) => v - A[k]), v = D.map((e, k) => e - A[k]);
+      let N = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const l = Math.hypot(...N) || 1; N = N.map(e => e / l * (N[1] < 0 ? -1 : 1)); const M2 = N.map(e => -e);
+      quad(g, [A, N], [Bb, N], [C, N], [D, N]); quad(g, [A, M2], [Bb, M2], [C, M2], [D, M2]); }
+    put(T, g, XF0, '#eef2f4', M.GLASS + 0.024);
+    tube(T, ed[0].concat(ed[1].slice(0, -1).reverse()), 0.17, '#a3a8ab', M.LACQ, 6, true); }
+}
+for (const z of [870, 1080]) cyl(B.C, 290, H - 0.6, z, 5.5, 0.6, '#ffefcc', M.PLAF, 16);
 
 /* ------------------------------------------------------------------ *
  *  Furniture (the switch hides all of this)
@@ -899,10 +925,10 @@ function chandelier(x, z) {
   for (let i = 0; i < 8; i++) {
     const a = i / 8 * Math.PI * 2, bx = x + Math.cos(a) * 20, bz = z + Math.sin(a) * 20;
     box(F, Math.min(x, bx) - 0.5, y + 13, Math.min(z, bz) - 0.5, Math.max(x, bx) + 0.5, y + 14, Math.max(z, bz) + 0.5, '#c9b07a', M.METAL);
-    cyl(F, bx, y + 14, bz, 2.6, 7, '#fff1d2', M.EMIT, 8, 1.2);
+    cyl(F, bx, y + 14, bz, 2.6, 7, '#ffeabf', M.PLAF, 8, 1.2);
     for (let j = 0; j < 3; j++) {
       const r = 7 + j * 6, a2 = a + j * 0.3, cx = x + Math.cos(a2) * r, cz = z + Math.sin(a2) * r;
-      box(F, cx - 0.9, y - 6 - j * 7, cz - 0.9, cx + 0.9, y + 10 - j * 3, cz + 0.9, '#f6eedd', M.EMIT);
+      box(F, cx - 0.9, y - 6 - j * 7, cz - 0.9, cx + 0.9, y + 10 - j * 3, cz + 0.9, '#f6e8cc', M.PLAF);
     }
   }
 }
@@ -1082,6 +1108,11 @@ buildFurniture();
  *  Furniture scenarios (the "Mobiliario" select). Each one owns its own
  *  furniture, furniture glass, contact shadows and colliders.
  * ------------------------------------------------------------------ */
+const CORTINAS = [   // ax: eje a lo largo; eje: posición de la tela según la altura; hueco: fondo máximo del pliegue; open: dónde queda recogida
+  { k: 'salon', ax: 'z', y: 243, barra: 537, tubo: [450, 670], closed: [458, 648], open: [620, 658], eje: [[243, 537], [95, 549], [66, 554.4], [0, 554.4]], hueco: [[130, 8], [92, 3.3], [66, 2.1], [0, 2.1]] },
+  { k: 'dorm1', ax: 'x', y: 243, barra: 19.5, tubo: [6, 198], closed: [13, 192], open: [13, 51], eje: [[243, 19.5], [0, 19.5]], hueco: [[130, 8], [0, 9]] },
+];
+const SILLON = [73, 122, -Math.PI / 2 + 0.56];   // x, z y giro: en diagonal, de espaldas al rincón y mirando a la entrada
 const PERRA = [290, 541, -0.14];   // x, z y giro
 function buildScene(build) {
   const saved = [B.F, B.GF, B.SH, colF];
@@ -1241,11 +1272,18 @@ function buildPropuesta() {
     ingolf(tx1 - 16, cz, { x: -1, z: 0 });
   }
 
+  // barras de cortina de madera torneada, como las de casa
+  for (const q of CORTINAS) { const CB = '#8a4a28', z = q.ax === 'z', at = a => z ? [q.barra, q.y, a] : [a, q.y, q.barra], [a, b] = q.tubo;
+    rod(F, at(a), at(b), 1.35, CB, M.WOOD, 20);
+    for (const [e, s] of [[a, -1], [b, 1]]) { const p = at(e), ang = z ? { pitch: s * Math.PI / 2 } : { roll: -s * Math.PI / 2 };
+      lathe(F, ...p, [[0, 0], [1.9, 0], [2, 0.6], [1.5, 1], [1.5, 1.4], [2.5, 2], [2.7, 2.8], [2.2, 3.6], [1.2, 4], [0, 4.1]], CB, M.WOOD, 24, ang);
+      const w = at(e - s * 4); lathe(F, w[0], q.y, w[2], [[0, -2.5], [1.4, -2.4], [2.3, -1.4], [2.5, 0], [2.3, 1.4], [1.5, 2.4], [1.3, 3], [1.5, 3.6], [2.6, 4.8], [3, 6], [3, 7], [0, 7]], CB, M.WOOD, 24); } }
+
   // Sofá cama esquinero FRIHETEN (IKEA), gris oscuro, medidas de la ficha: ancho 230 · fondo 151 · respaldo 66 · alto 86 ·
   // asiento a 44 · fondo de asiento 57 · chaise de 68 × 122. Respaldo contra la ventana (este), chaise contra la pared sur.
   { const GR = '#4c5259', GR2 = '#575d65', LEG = '#141414';
     const ARM = 12, BACK = 12, CUSH = 17, SEAT_H = 44;
-    const x1 = 557, xb = x1 - BACK, xcu = xb - CUSH, x0 = xcu - 57, xc = xcu - 122;
+    const x1 = 552, xb = x1 - BACK, xcu = xb - CUSH, x0 = xcu - 57, xc = xcu - 122;
     const z1 = 690, z0 = z1 - 230, zarm = z0 + ARM, zch = z1 - ARM - 68, zca = z1 - ARM;
     for (const [x, z] of [[x0 + 5, z0 + 5], [x1 - 6, z0 + 5], [x0 + 5, zch - 5], [xc + 5, zch + 5], [xc + 5, z1 - 6], [x1 - 6, z1 - 6]])
       lathe(F, x, 0, z, [[0, 0], [1.7, 0], [2.4, 8.5], [0, 8.5]], LEG, M.PAINT, 14);
@@ -1273,7 +1311,7 @@ function buildPropuesta() {
     colF.push([x0, z0, x1, z1], [xc, zch, x1, z1]);
     shadow(x0, z0, x1, z1, 0.5); shadow(xc, zch, x0, z1, 0.5); }
 
-  // Cuadro: dibujo a ceras de colores (firmado «Ferrero») en marco fino de madera clara (como los PAX) de 72 × 54 cm con paspartú blanco y el papel
+  // Cuadro: dibujo a ceras de colores en marco fino de madera clara (como los PAX) de 72 × 54 cm con paspartú blanco y el papel
   // flotando, en la pared sur del salón (la del chaise longue). Centrado en el tramo de pared entre el paso al pasillo (x 347)
   // y la esquina de la ventana (x 557), y en vertical a medio camino entre lo alto del sofá (86 cm) y el techo (250 cm).
   { const zw = 690, xc = (ART_RECT[0] + ART_RECT[2]) / 2, yc = (ART_RECT[1] + ART_RECT[3]) / 2, FWd = 72, FHt = 54, P = 2, D = 3, BLKF = '#d9bc90', MAT = '#f5f4f0';
@@ -1417,17 +1455,28 @@ function buildPropuesta() {
     ell(F, 30.5, top + 0.4, zc + 29, 3.2, 1.9, 2.1, '#202124', M.LACQ, { seg: 14, rings: 6 });             // ratón
     omega(58, zc, { x: -1, z: 0 }, '#1b1b1e', '#e48aac'); }
 
-  // Cama de 90 × 190 contra la pared oeste, equidistante: somier de madera clara con patas, colchón y ropa de cama
-  { const x0 = 0, x1 = 90, z0 = 35, z1 = z0 + 190, WD = '#d9bc90', WD2 = '#c9aa7c';
-    for (const [x, z] of [[x0 + 2, z0 + 2], [x1 - 7, z0 + 2], [x0 + 2, z1 - 7], [x1 - 7, z1 - 7], [x0 + 2, (z0 + z1) / 2 - 2.5], [x1 - 7, (z0 + z1) / 2 - 2.5]])
-      rb(F, x, 0, z, x + 5, 20.5, z + 5, 0.8, WD2, M.WOOD);
-    rb(F, x0, 20, z0, x1, 32, z0 + 3, 0.7, WD, M.WOOD); rb(F, x0, 20, z1 - 3, x1, 32, z1, 0.7, WD, M.WOOD);
-    rb(F, x0, 20, z0, x0 + 3, 32, z1, 0.7, WD, M.WOOD); rb(F, x1 - 3, 20, z0, x1, 32, z1, 0.7, WD, M.WOOD);
-    for (let z = z0 + 8; z < z1 - 4; z += 7.5) box(F, x0 + 3, 28, z - 2.5, x1 - 3, 29.5, z + 2.5, WD2, M.WOOD);
-    rb(F, x0 + 0.5, 32, z0 + 0.5, x1 - 0.5, 50, z1 - 0.5, 4, '#eeece6', M.FABRIC, { puff: [0.5, 0.8, 0.5] });
-    bedding(x0 + 0.5, x1 - 0.5, z0 + 0.5, z1 - 0.5, 50.5, 'z0', 1, '#ece8e0', '#f4f1ea', null);
-    colF.push([x0, z0, x1, z1]);
-    shadow(x0, z0, x1, z1, 0.4); }
+  // Sillón cama «Paoly» de Sklum (ref. 222193-657306) en pana verde army, medidas de la ficha: 115 de ancho × 95 de fondo ×
+  // 74 de alto, asiento a 39 y brazos a 59. Dos colchonetas apiladas, respaldo y brazos sueltos, y paneles laterales en arco.
+  { const [ox, oz, yaw] = SILLON, c = Math.cos(yaw), s = Math.sin(yaw), GR = '#9b9a68', PN = k => M.PANA + k * 0.001;
+    const at = (w, y, f) => [ox + w * c - f * s, y, oz + w * s + f * c];
+    const cush = (w0, w1, y0, y1, f0, f1, r, puff, k) => put(F, gRBox(w1 - w0, y1 - y0, f1 - f0, r, 5, puff, 8), XF(at((w0 + w1) / 2, (y0 + y1) / 2, (f0 + f1) / 2), yaw), GR, PN(k));
+    cush(-54, 54, 0.8, 19.8, -46.5, 47.5, 4.2, [0.5, 0.2, 0.7], 0);                                         // colchoneta de abajo
+    cush(-54, 54, 20, 39, -46.5, 47.5, 4.2, [0.5, 0.7, 0.7], 0);                                            // asiento
+    cush(-32.3, 32.3, 39, 73.4, -46.5, -24.5, 6.5, [0.3, 0.6, 1.1], 1);                                      // respaldo
+    for (const k of [-1, 1]) cush(k < 0 ? -54.6 : 32.6, k < 0 ? -32.6 : 54.6, 39.2, 59, -46.5, 45.5, 5.2, [0.5, 0.6, 0.6], 2);   // brazos
+    // panel tapizado: contorno con la parte alta en arco y canto redondeado
+    const panel = (w, f, phi, hw, h, R, k) => { const t = 3.4, ed = 1.5, g = { P: [], N: [] };
+      const ring = d => { const o = [], arc = (cx, cy, r, a0) => { for (let i = 0; i <= 10; i++) { const a = a0 + i / 10 * Math.PI / 2; o.push([cx + Math.cos(a) * (r - d), cy + Math.sin(a) * (r - d), Math.cos(a), Math.sin(a)]); } };
+        arc(hw - R, h - R, R, 0); arc(-hw + R, h - R, R, Math.PI / 2); arc(-hw + 3, 3, 3, Math.PI); arc(hw - 3, 3, 3, Math.PI * 1.5); o.push(o[0]); return o; };
+      const L = [[0, 0, 0]]; for (let i = 0; i <= 5; i++) { const a = i / 5 * Math.PI / 2; L.push([ed * (1 - Math.cos(a)), t - ed + ed * Math.sin(a), a]); }
+      const V = L.map(([d, z, a]) => ring(d).map(q => [[q[0], q[1], z], [q[2] * Math.cos(a), q[3] * Math.cos(a), Math.sin(a)]]));
+      for (let i = 0; i < V.length - 1; i++) for (let j = 0; j < V[i].length - 1; j++) quad(g, V[i][j], V[i][j + 1], V[i + 1][j + 1], V[i + 1][j]);
+      const top = V[V.length - 1], mid = [[0, h * 0.5, t + 0.35], [0, 0, 1]]; for (let j = 0; j < top.length - 1; j++) for (const v of [mid, top[j], top[j + 1]]) { g.P.push(...v[0]); g.N.push(0, 0, 1); }
+      put(F, g, XF(at(w, 0.6, f), yaw + phi), GR, PN(k)); };
+    for (const k of [-1, 1]) for (const f of [-22.3, 19.9]) panel(k * 54.2, f, k > 0 ? -Math.PI / 2 : Math.PI / 2, 20.9, 51, 15, 3);
+    panel(0, -46.2, Math.PI, 18.5, 56, 14, 4);
+    for (const w of [-46, -23, 0, 23, 46]) for (const f of [-35, -12, 12, 35]) { const q = at(w, 0, f); colF.push([q[0] - 14, q[2] - 14, q[0] + 14, q[2] + 14]); }   // choque siguiendo el giro
+    shadow(ox - 50, oz - 56, ox + 50, oz + 56, 0.42); }
 
   /* ---------- Dormitorio pequeño: MAGNUS Pro + Omega + Odyssey G9 ---------- */
   { const x0 = 214, x1 = x0 + 70, zc = 213 / 2, z0 = zc - 75, z1 = zc + 75, top = 74, BLK = '#1c1d20', BLK2 = '#2a2b2f';
@@ -1704,6 +1753,16 @@ const LAMPS = [
   ...LIGHTS.map(([k, x, y, z, I, c]) => ({ room: RI[k], p: [x, y, z], n: [0, 0, 0], c: c.map(v => Math.pow(v, 0.36) * I * (k === 'bano' ? 1.55 : k === 'coc' ? 1.15 : 1)), r2: 0.12, soft: 0.035 })),
   ...WINDOWS.map(([k, x, y, z, nx, nz, w, h, L, c]) => ({ room: RI[k], p: [x, y, z], n: [nx, 0, nz], c: c.map(v => v * w * h * L), r2: w * h / Math.PI, soft: 0.16 })),
 ];
+// En la Propuesta la luz de salón y dormitorios sale del plafón del centro del techo; en las otras vistas, de las lámparas del plano
+const luces = Array(9).fill(1);                      // luz del techo de cada estancia: 1 encendida, 0 apagada (la 8 sigue a la terraza)
+const LAMP0 = LAMPS.map(l => ({ p: l.p, c: l.c }));
+function lampScene() {
+  const seen = {};
+  LIGHTS.forEach(([k], i) => { const f = scene === 'propuesta' && PLAFON[k], l = LAMPS[i], o = LAMP0[i]; if (!PLAFON[k]) return;
+    l.p = f && !seen[k] ? [f[0], f[2], f[1]] : o.p; l.c = !f ? o.c : seen[k] ? [0, 0, 0] : o.c.map(v => v * ({ salon: 1.8, dorm2: 1.9 }[k] || 1.3)); seen[k] = 1;
+    U.uLP.value[i].set(l.p[0] * CM, l.p[1] * CM, l.p[2] * CM, l.r2); U.uLC.value[i].set(...l.c, l.soft); U.uLN.value[i].set(0, f ? (k === 'dorm2' ? -0.4 : -0.3) : 0, 0, l.room); });
+  LIGHTS.forEach((_, i) => { const l = LAMPS[i], on = luces[l.room]; U.uLC.value[i].set(...l.c.map(v => v * on), l.soft); }); luzCortinas();   // y < 0: panel que solo alumbra hacia abajo
+}
 // a cada estancia solo le llegan sus luces y, por las puertas, las lámparas vecinas más próximas
 const PERROOM = 8, roomLights = i => {
   const R = ROOMS[i]; if (!R) return [LAMPS.findIndex(l => l.room === RI.terr)];
@@ -1738,7 +1797,7 @@ const U = {
   uArt: { value: px1(225) }, uArt1: { value: px1(225) }, uArt2: { value: px1(225) },
   uArtR: { value: new THREE.Vector4(...ART_RECT) }, uArtR1: { value: new THREE.Vector4(...ART_RECT1) },
   uArtR2: { value: v4s(TRIP.map(t => t.canvas)) }, uArtA2: { value: v4s(TRIP.map(t => t.atlas)) },
-  uDog: { value: px1(40) }, uTileG: { value: px1(110) }, uTileU: { value: px1(205) }, uDogO: { value: new THREE.Vector2(PERRA[0], PERRA[1]) },
+  uDog: { value: px1(40) }, uLuz: { value: luces }, uTileG: { value: px1(110) }, uTileU: { value: px1(205) }, uDogO: { value: new THREE.Vector2(PERRA[0], PERRA[1]) },
 };
 
 /* ---------- acabados ---------- */
@@ -1746,7 +1805,7 @@ const GLSL_SURF = /* glsl */`
 centroid varying vec3 vW; varying vec3 vNw; varying vec3 vC; flat varying float vM;
 uniform sampler2DShadow uLampT; uniform vec4 uLP[${NL}]; uniform vec4 uLC[${NL}]; uniform vec4 uLN[${NL}];
 uniform int uLI[8]; uniform int uLN8; uniform float uFrame, uAOOn, uProbe, uStucco; uniform sampler2D uAO; uniform vec2 uScr;
-uniform vec4 uRoom[8]; uniform vec4 uRoomA[8]; uniform vec3 uRoomC[8]; uniform int uRoomI; uniform vec3 uBMin, uBMax, uBPos; uniform float uBOn;
+uniform vec4 uRoom[8]; uniform vec4 uRoomA[8]; uniform vec3 uRoomC[8]; uniform int uRoomI; uniform float uLuz[9]; uniform vec3 uBMin, uBMax, uBPos; uniform float uBOn;
 uniform vec4 uBath; uniform vec3 uBathW, uBathA, uBathF; uniform vec4 uBathT; uniform vec3 uSlotC[6]; uniform vec4 uSlotF[6];
 uniform sampler2D uArt, uArt1, uArt2, uTileG, uTileU, uDog;
 #ifdef FURRY
@@ -1857,6 +1916,7 @@ void surf(){
   else if(m==4&&horiz){ sB=vec3(0.55,0.51,0.46)*(0.88+0.12*fbm(P.xz*0.008)+0.10*mix(0.5,vnoise(P.xz*0.35),AA)); sR=0.95; }
   else if(m==4){ sB=brick(wuv); sR=0.88; }
   else if(m==5) sR=0.03;
+  else if(m==31){ float on=uLuz[uRoomI]; sE=toLin(vC)*mix(4.5,2.0,uProbe)*on; sB=vec3(0.82,0.81,0.78)*(1.0-on); sR=0.55; }      // luz de techo
   else if(m==6){ sE=toLin(vC)*mix(4.5,2.0,uProbe); sB=vec3(0.0); sR=1.0; }
   else if(m==7&&prm>0.5) sB=wood(vec2(wuv.x,wuv.y)+floor(wuv.y/25.7)*vec2(131.0,7.0),vC*1.06,1.0,0.46);
   else if(m==7) sB=wood(horiz?P.xz:wuv.yx,vC*1.04,floor(vC.r*40.0),0.40);
@@ -1894,6 +1954,18 @@ void surf(){
       { float wh=smoothstep(0.5,0.8,vC.g); sB*=mix(0.50,0.80,wh)+mix(0.62,0.26,wh)*smoothstep(0.0,0.75,vF.y); } sB*=0.80+0.40*h21(vec2(k*3.1,vF.z*331.0)); sR=0.44+0.12*a; sS=0.35; }
     #endif
   }
+  else if(m==30){ vec2 uv=vC.xy; float br=texture2D(uDog,uv*vec2(0.02,0.01)).r, hl=mix(0.5,vnoise(uv*vec2(0.55,7.0)),FI), vl=mix(0.5,vnoise(uv*vec2(7.0,0.4)),FI), hem=1.0-0.14*(1.0-smoothstep(0.0,0.35,abs(uv.y-234.5)));   // cortina de ramas
+    vec3 w=vec3(0.86,0.855,0.845)*(0.80+0.18*hl+0.16*vl); sB=mix(w,vec3(0.55,0.555,0.575),br*0.78)*hem; sR=1.0; sS=0.12; sH=br*0.03*MI;
+    bool sal=P.x>500.0; float a=sal?P.z:P.x; vec4 e=sal?vec4(477.0,603.0,97.0,206.0):vec4(67.0,189.0,-20.0,206.0);
+    float g=smoothstep(e.x-7.0,e.x+9.0,a)*(1.0-smoothstep(e.y-9.0,e.y+7.0,a))*smoothstep(e.z-7.0,e.z+9.0,P.y)*(1.0-smoothstep(e.w-14.0,e.w+5.0,P.y))+0.10;
+    float ob=sal?abs(N.x):abs(N.z); g*=(0.30+0.70*ob*ob)*(sal?0.17:0.36); sB*=0.88+0.12*ob;                                      // luz de la ventana a través de la tela
+    sE=vC.z*g*mix(vec3(1.0,0.97,0.92),vec3(0.36,0.37,0.41),br*0.9)*(0.66+0.38*hl+0.30*vl)*hem; }
+  else if(m==29){                                                                                   // pana de canal ancho del sillón
+    int k=int(prm+0.5); vec2 d=P.xz-vec2(${SILLON[0].toFixed(3)},${SILLON[1].toFixed(3)}), cs=vec2(${Math.cos(SILLON[2]).toFixed(6)},${Math.sin(SILLON[2]).toFixed(6)});
+    vec2 l=vec2(d.x*cs.x+d.y*cs.y,d.y*cs.x-d.x*cs.y), ln=abs(vec2(N.x*cs.x+N.z*cs.y,N.z*cs.x-N.x*cs.y));                      // l: a lo ancho y a lo hondo
+    float u=k==0?(ln.x>0.75?47.3:abs(l.y-0.5))-P.y : k==1?(ln.x>0.75?11.0:abs(l.y+35.5))-P.y : k==2?(ln.y>0.38?11.0:abs(abs(l.x)-43.6))-P.y : k==3?l.y : l.x;
+    u=u/1.1+(vnoise(q*0.30)-0.5)*0.16; float r=abs(sin(3.14159265*u)), ff=1.0-smoothstep(0.28,0.85,px), nap=fbm(q*0.07);
+    sB*=mix(0.88,mix(0.46,1.0,smoothstep(0.0,0.55,r)),ff)*(0.82+0.40*nap)*(0.95+0.10*mix(0.5,vnoise(q*3.0),AA)); sH=sqrt(r)*0.13*ff; sR=1.0; sS=0.55; }
   else if(m==28){ vec3 t=texture2D(uDog,vC.xy).rgb; float g=vC.z, l=dot(t,vec3(0.3333));                      // piel de la perra: foto + calcetines
     float sk=uSock(P); t=mix(t,vec3(0.93,0.91,0.88)*(0.74+0.20*smoothstep(0.05,0.5,l)+0.10*vnoise(vec2((P.x+P.z)*5.0,P.y*1.1))),sk);
     sB=t*mix(1.0,0.85,g*0.4); sR=mix(0.72,0.10,g); sS=0.3*(1.0-g); }
@@ -1929,7 +2001,7 @@ const GLSL_LAMPS = /* glsl */`
 { vec3 Pw=vW*0.01, Ng=normalize(vNw), Nb=transformNormalByInverseViewMatrix(geometryNormal,viewMatrix);
   for(int j=0;j<8;j++){ if(j>=uLN8) break; int i=uLI[j];
     vec3 L=uLP[i].xyz-Pw; float d2=dot(L,L); vec3 l=L/sqrt(d2); float ng=dot(Ng,l); if(ng<=0.0) continue;
-    vec3 c=uLC[i].rgb/(d2+uLP[i].w); vec3 ln=uLN[i].xyz; bool win=dot(ln,ln)>0.5; if(win) c*=max(dot(-l,ln),0.0);
+    vec3 c=uLC[i].rgb/(d2+uLP[i].w); vec3 ln=uLN[i].xyz; bool win=dot(ln,ln)>0.5; if(win) c*=max(dot(-l,ln),0.0); else if(ln.y<-0.1) c*=smoothstep(-0.02,ln.y<-0.35?0.42:0.10,l.y);
     if(max(c.r,max(c.g,c.b))*ng<0.012) continue;
     c*=lampShadow(i,Pw+Ng*0.004,Ng,uLC[i].w); if(c.r+c.g+c.b<=0.0) continue;
     if(win) reflectedLight.directDiffuse+=max(dot(Nb,l),0.0)*c*BRDF_Lambert(material.diffuseContribution);     // su reflejo ya lo da la sonda
@@ -1949,13 +2021,14 @@ const mats = {};
 function material(cls, room) {
   const key = cls + room; if (mats[key]) return mats[key];
   const p = { side: THREE.FrontSide, envMap: envs[room], envMapIntensity: IN(room) ? 1 : 1.35 };
-  if (cls === 'cloth' || cls === 'curtain') Object.assign(p, { sheen: 1, sheenRoughness: 0.6, sheenColor: 0xffffff });
+  if (cls === 'cloth' || cls === 'curtain' || cls === 'cortina') Object.assign(p, { sheen: 1, sheenRoughness: 0.6, sheenColor: 0xffffff });
   if (cls === 'glass') Object.assign(p, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   if (cls === 'perra' || cls === 'pelo') Object.assign(p, { sheen: 1, sheenRoughness: 0.45, sheenColor: 0xffffff });
   if (cls === 'pelo') { p.side = THREE.DoubleSide; p.specularIntensity = 0.45; }
   const mt = new THREE.MeshPhysicalMaterial(p), R = ROOMS[room], inside = IN(room);
   const li = roomLights(room), own = { uLI: { value: [...li, 0, 0, 0, 0, 0, 0, 0, 0].slice(0, 8) }, uLN8: { value: li.length }, uRoomI: { value: room }, uBOn: { value: inside ? 1 : 0 }, uBPos: { value: PROBE[room] },
     uBMin: { value: inside ? new V3(R.r[0] * CM, 0, R.r[1] * CM) : new V3() }, uBMax: { value: inside ? new V3(R.r[2] * CM, H * CM, R.r[3] * CM) : new V3() } };
+  if (cls === 'cortina') own.uDog = { value: ramas };
   if (cls === 'pelo') mt.defines.FURRY = '';
   mt.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U, own);
@@ -1969,7 +2042,7 @@ function material(cls, room) {
     rep('#include <metalnessmap_fragment>', 'float metalnessFactor=sM;');
     rep('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(bump(normalize(vNw)),0.0)).xyz);');
     rep('#include <emissivemap_fragment>', 'totalEmissiveRadiance=sE;');
-    if (cls === 'cloth' || cls === 'curtain' || cls === 'perra' || cls === 'pelo') rep('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.sheenColor=mix(diffuseColor.rgb,vec3(1.0),0.12)*sS;');
+    if (cls === 'cloth' || cls === 'curtain' || cls === 'cortina' || cls === 'perra' || cls === 'pelo') rep('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.sheenColor=mix(diffuseColor.rgb,vec3(1.0),0.12)*sS;');
     rep('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n' + GLSL_LAMPS);
     rep('#include <aomap_fragment>', `{ float ao=uAOOn>0.5?texture2D(uAO,gl_FragCoord.xy/uScr).r:1.0; vec3 al=material.diffuseContribution;
       vec3 mb=max(vec3(ao),((ao*(2.0404*al-0.3324)+(-4.7951*al+0.6417))*ao+(2.7552*al+0.6903))*ao);      // rebote en el propio rincón
@@ -1988,7 +2061,7 @@ function material(cls, room) {
 
 /* ---------- geometría: de las listas de triángulos a mallas por estancia y clase ---------- */
 const roomAtJS = (x, z, pad) => { for (let i = 0; i < ROOMS.length; i++) { const r = ROOMS[i].r; if (x > r[0] - pad && x < r[2] + pad && z > r[1] - pad && z < r[3] + pad) return i; } return -1; };
-const CLS = m => m === M.GLASS ? 'glass' : m === M.CURTAIN ? 'curtain' : m === M.FABRIC || m === M.RUG || m === M.FUR || m === M.LEATHER ? 'cloth' : m === M.SKY || m === M.SHADOW ? null : m === M.HALO ? 'halo' : m === M.MIRROR ? 'mirror' : 'std';
+const CLS = m => m === M.GLASS ? 'glass' : m === M.CURTAIN ? 'curtain' : m === M.FABRIC || m === M.RUG || m === M.FUR || m === M.LEATHER || m === M.PANA ? 'cloth' : m === M.SKY || m === M.SHADOW ? null : m === M.HALO ? 'halo' : m === M.MIRROR ? 'mirror' : 'std';
 // los paños de pared que cruzan de una estancia a otra se parten por el eje de los tabiques, para que cada trozo use su sonda
 function cutByRooms(T) {
   let src = T;
@@ -2084,7 +2157,7 @@ function mirrorsFrom(geo, room) {
 // halo del espejo retroiluminado: luz que se derrama sobre el azulejo
 const haloMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   vertexShader: 'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader: 'varying vec3 vP; void main(){ vec2 q=abs(vP.xy-vec2(3.97,1.56))-0.34; float r=length(max(q,0.0))+min(max(q.x,q.y),0.0); gl_FragColor=vec4(vec3(1.0,0.95,0.88)*0.55*exp(-max(r,0.0)*13.0)*smoothstep(0.30,0.12,r),1.0); }' });
+  uniforms: { uLuz: U.uLuz }, fragmentShader: `varying vec3 vP; uniform float uLuz[9]; void main(){ if(vP.y>2.4){ float d=9.0, on=0.0, e; ${['dorm1', 'cto', 'salon'].map(k => `e=distance(vP.xz,vec2(${(PLAFON[k][0] * CM).toFixed(4)},${(PLAFON[k][1] * CM).toFixed(4)})); if(e<d){ d=e; on=uLuz[${RI[k]}]; }`).join(' ')} gl_FragColor=vec4(on*vec3(1.0,0.50,0.07)*0.70*exp(-max(d-0.14,0.0)*7.0)*smoothstep(0.60,0.25,d),1.0); return; } vec2 q=abs(vP.xy-vec2(3.97,1.56))-0.34; float r=length(max(q,0.0))+min(max(q.x,q.y),0.0); gl_FragColor=vec4(vec3(1.0,0.95,0.88)*0.55*exp(-max(r,0.0)*13.0)*smoothstep(0.30,0.12,r),1.0); }` });
 
 /* ---------- cielo ---------- */
 const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 48, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { uSun: { value: SUN } },
@@ -2114,8 +2187,9 @@ function meter(i) {
   for (let f = 0; f < 6; f++) { renderer.readRenderTargetPixels(cubeRT, 0, 0, CUBE, CUBE, meterBuf, f);
     for (let y = 4; y < CUBE; y += 8) for (let x = 4; x < CUBE; x += 8) { const o = (y * CUBE + x) * 4, r = Math.min(hf(meterBuf[o]), 3), g = Math.min(hf(meterBuf[o + 1]), 3), b = Math.min(hf(meterBuf[o + 2]), 3);
       s[0] += r; s[1] += g; s[2] += b; lg += Math.log(0.02 + 0.2126 * r + 0.7152 * g + 0.0722 * b); n++; } }
-  const L = Math.exp(lg / n), m = (s[0] + s[1] + s[2]) / 3, w = s.map(v => Math.pow(m / Math.max(v, 1e-4), 0.42)), k = 0.2126 * w[0] + 0.7152 * w[1] + 0.0722 * w[2];
-  METER[i] = { L, e: Math.min(2.2, Math.max(0.35, Math.pow(0.42 / L, 0.72))), w: w.map(v => v / k) };
+  const L = Math.exp(lg / n), m = (s[0] + s[1] + s[2]) / 3, w = s.map(v => Math.pow(m / Math.max(v, 1e-4), 0.27)), k = 0.2126 * w[0] + 0.7152 * w[1] + 0.0722 * w[2];
+  let e = Math.min(2.2, Math.max(0.35, Math.pow(0.42 / L, 0.72))); const on = METER[i].on || e;
+  if (luces[i]) METER[i] = { L, e, w: w.map(v => v / k), on: e }; else METER[i] = { L, e: Math.min(e, on), w: w.map(v => v / k), on };   // con la luz apagada la vista no compensa: se nota más oscuro
 }
 function captureProbe(i) {
   const show = hideFor(o => ['glass', 'reflector', 'halo', 'perra', 'pelo'].includes(o.userData.cls)), ao = U.uAOOn.value;
@@ -2130,7 +2204,7 @@ function captureProbe(i) {
 /* ---------- atlas de sombras de lámparas y ventanas ---------- */
 const lampMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uL: { value: new V3() } },
   vertexShader: 'attribute float aM; varying vec3 vP; flat varying float vM; void main(){ vP=position; vM=aM; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader: `uniform vec3 uL; varying vec3 vP; flat varying float vM; void main(){ int m=int(floor(vM+0.0005)); float d=distance(vP,uL); if(m==14||m==6||d<0.36) discard; gl_FragDepth=min(d/${LFAR}.0,1.0); gl_FragColor=vec4(1.0); }` });
+  fragmentShader: `uniform vec3 uL; varying vec3 vP; flat varying float vM; void main(){ int m=int(floor(vM+0.0005)); float d=distance(vP,uL); if(m==14||m==6||m==31||d<0.36) discard; gl_FragDepth=min(d/${LFAR}.0,1.0); gl_FragColor=vec4(1.0); }` });
 const lampCam = new THREE.PerspectiveCamera(2 * Math.atan(1 / (1 - 8 / TILE)) * 180 / Math.PI, 1, 0.05, 40);
 const FACES = [[1, 0, 0, 0, 1, 0], [-1, 0, 0, 0, 1, 0], [0, 1, 0, 0, 0, 1], [0, -1, 0, 0, 0, 1], [0, 0, 1, 0, 1, 0], [0, 0, -1, 0, 1, 0]];
 function bakeLamps() {
@@ -2144,12 +2218,118 @@ function bakeLamps() {
   renderer.setRenderTarget(null); renderer.autoClear = ac; world.overrideMaterial = null; show();
 }
 
+/* ---------- cortinas de la Propuesta: tela con ollados que se recoge hacia un lado al pulsarla ---------- */
+// tejido: ramas grises sobre lino claro, dibujadas en un lienzo que se repite cada 50 × 100 cm
+function ramasTex() {
+  const W = 768, HH = 1536, k = W / 50, c = document.createElement('canvas'); c.width = W; c.height = HH;
+  const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, HH); g.strokeStyle = '#fff'; g.lineCap = 'round';
+  let sd = 20261; const R = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+  const seg = (x0, y0, x1, y1, w) => { g.lineWidth = w * k; for (const ox of [-50, 0, 50]) for (const oy of [-100, 0, 100]) {
+    if (Math.max(x0, x1) + ox < -2 || Math.min(x0, x1) + ox > 52 || Math.max(y0, y1) + oy < -2 || Math.min(y0, y1) + oy > 102) continue;
+    g.beginPath(); g.moveTo((x0 + ox) * k, HH - (y0 + oy) * k); g.lineTo((x1 + ox) * k, HH - (y1 + oy) * k); g.stroke(); } };
+  // cada rama sube curvándose hacia arriba y se bifurca a un lado y a otro, con trazo grueso como de coral
+  const rama = (x, y, a, len, w, lv) => {
+    const n = 5; let side = R() < 0.5 ? 1 : -1;
+    for (let i = 0; i < n; i++) { a = a * 0.80 + (R() - 0.5) * 0.30; const l = len / n, x1 = x + Math.sin(a) * l, y1 = y + Math.cos(a) * l; seg(x, y, x1, y1, w * (1 - 0.09 * i)); x = x1; y = y1;
+      if (lv > 0 && i < n - 1) { rama(x, y, a + side * (0.75 + R() * 0.35), len * (0.62 - 0.09 * i) * (0.75 + R() * 0.4), w * 0.80, lv - 1); side = -side; } } };
+  for (let q = 0; q < 6; q++) for (let r = 0; r < 4; r++) rama(q * 8.33 + (r % 2) * 4.2 + (R() - 0.5) * 2.4, r * 25 + (R() - 0.5) * 7, (R() - 0.5) * 0.4, 25 + R() * 6, 0.62, 2);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); return t;
+}
+const ramas = ramasTex(), cortG = new THREE.Group(), CNU = 88, CNV = 40, COLL = 8, RF = 18, RP = 8;
+const suave = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); }, mezcla = (a, b, t) => a + (b - a) * t;
+const tramo = (y, q) => { for (let i = 1; i < q.length; i++) if (y >= q[i][0]) { const [y1, v1] = q[i - 1], [y0, v0] = q[i]; return y >= y1 ? v1 : v0 + (v1 - v0) * (y - y0) / (y1 - y0); } return q[q.length - 1][1]; };
+const cortinas = CORTINAS.map((c, ci) => {
+  const nv = (CNU + 1) * (CNV + 1), geo = new THREE.BufferGeometry(), P = new Float32Array(nv * 4 * 3), N = new Float32Array(nv * 4 * 3), C = new Float32Array(nv * 4 * 3), I = [];
+  const Y = Array.from({ length: CNV + 1 }, (_, j) => 1 + (247.4 - 1) * j / CNV);
+  for (let p = 0; p < 2; p++) for (let s = 0; s < 2; s++) { const b = nv * (p * 2 + s);
+    for (let j = 0; j <= CNV; j++) for (let i = 0; i <= CNU; i++) { const v = b + j * (CNU + 1) + i; C[v * 3] = p * 137 + ci * 61 + i / CNU * 130; C[v * 3 + 1] = Y[j]; C[v * 3 + 2] = s ? 0 : 1;
+      if (i < CNU && j < CNV) { const a = v, d = v + 1, e = v + CNU + 1, f = e + 1; if (s) I.push(a, e, d, d, e, f); else I.push(a, d, e, d, f, e); } } }
+  geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('aC', new THREE.BufferAttribute(C, 3));
+  geo.setAttribute('aM', new THREE.BufferAttribute(new Float32Array(nv * 4).fill(M.CORTINA), 1)); geo.setIndex(I);
+  // ollados metálicos
+  const rn = COLL * 2 * (RF + 1) * (RP + 1), rg = new THREE.BufferGeometry(), rP = new Float32Array(rn * 3), rN = new Float32Array(rn * 3), rC = new Float32Array(rn * 3).fill(0.17), rI = [];
+  for (let e = 0; e < COLL * 2; e++) for (let a = 0; a < RF; a++) for (let b = 0; b < RP; b++) { const v = (e * (RF + 1) + a) * (RP + 1) + b, w = v + RP + 1; rI.push(v, w, v + 1, w, w + 1, v + 1); }
+  rg.setAttribute('position', new THREE.BufferAttribute(rP, 3)); rg.setAttribute('normal', new THREE.BufferAttribute(rN, 3)); rg.setAttribute('aC', new THREE.BufferAttribute(rC, 3));
+  rg.setAttribute('aM', new THREE.BufferAttribute(new Float32Array(rn).fill(M.METAL), 1)); rg.setIndex(rI);
+  const z = c.ax === 'z', al = (c.closed[0] + c.closed[1]) / 2 * CM, sp = new THREE.Sphere(new V3(z ? c.barra * CM : al, 1.25, z ? al : c.barra * CM), 1.9);
+  geo.boundingSphere = sp; rg.boundingSphere = sp;
+  const room = RI[c.k], ms = new THREE.Mesh(geo, material('cortina', room)), mr = new THREE.Mesh(rg, material('std', room));
+  for (const [m, cls] of [[ms, 'curtain'], [mr, 'std']]) { m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.userData = { cls, room }; cortG.add(m); }
+  return { c, room, Y, geo, rg, o: 0, to: 0, ext: [0, 0] };
+});
+// recoloca la tela para una apertura o (0 cerrada, 1 recogida). La parte baja va un poco retrasada, como la tela de verdad
+function plegar(q) {
+  const { c, Y, geo, rg } = q, z = c.ax === 'z', P = geo.attributes.position.array, N = geo.attributes.normal.array, nv = (CNU + 1) * (CNV + 1), L = CNU + 1;
+  const wc = (c.closed[1] - c.closed[0]) / 2, wo = (c.open[1] - c.open[0]) / 2, TAU = Math.PI * 2;
+  const at = (p, s, y, low) => { const o = suave(q.o * 1.16 - 0.16 * low), W = mezcla(wc - 0.1, wo - 0.1, o), sd = p * 1.9 + (z ? 0.7 : 0);
+    const th = TAU * COLL / 2 * s + low * (0.55 * Math.sin(5.1 * s + sd) + 0.3 * Math.sin(2.3 * low + sd)), A = Math.min(tramo(y, c.hueco), mezcla(3.5, 7, o) * (1 + 0.24 * low * Math.sin(8.3 * s + sd * 2)));
+    return [mezcla(c.closed[0] + p * wc, c.open[0] + p * wo, o) + W * s, A * Math.cos(th) + 0.4 * low * Math.sin(3 * s + sd), W, A]; };
+  const pt = new Float32Array(nv * 3), px = (a, d, y) => z ? [(tramo(y, c.eje) - d) * CM, y * CM, a * CM] : [a * CM, y * CM, (tramo(y, c.eje) + d) * CM];
+  for (let p = 0; p < 2; p++) {
+    for (let j = 0; j <= CNV; j++) { const y = Y[j], low = 1 - y / 247.4; for (let i = 0; i <= CNU; i++) { const [a, d] = at(p, i / CNU, y, low), v = (j * L + i) * 3, r = px(a, d, y); pt[v] = r[0]; pt[v + 1] = r[1]; pt[v + 2] = r[2]; } }
+    for (let j = 0; j <= CNV; j++) for (let i = 0; i <= CNU; i++) {
+      const v = (j * L + i) * 3, a = (j * L + Math.max(0, i - 1)) * 3, b = (j * L + Math.min(CNU, i + 1)) * 3, e = (Math.max(0, j - 1) * L + i) * 3, f = (Math.min(CNV, j + 1) * L + i) * 3;
+      const ux = pt[b] - pt[a], uy = pt[b + 1] - pt[a + 1], uz = pt[b + 2] - pt[a + 2], wx = pt[f] - pt[e], wy = pt[f + 1] - pt[e + 1], wz = pt[f + 2] - pt[e + 2];
+      let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      for (let s = 0; s < 2; s++) { const k = nv * (p * 2 + s) * 3 + v, g = s ? -1 : 1; N[k] = nx * g; N[k + 1] = ny * g; N[k + 2] = nz * g; P[k] = pt[v] + nx * g * 0.0012; P[k + 1] = pt[v + 1] + ny * g * 0.0012; P[k + 2] = pt[v + 2] + nz * g * 0.0012; } }
+    for (let e = 0; e < COLL; e++) { const low = 1 - c.y / 247.4, s = (2 * e + 1) / (2 * COLL), h = 0.004, [a, d] = at(p, s, c.y, low), [a0, d0] = at(p, s - h, c.y, low), [a1, d1] = at(p, s + h, c.y, low), l = Math.hypot(a1 - a0, d1 - d0), ta = (a1 - a0) / l, td = (d1 - d0) / l;
+      const T = z ? [-td, 0, ta] : [ta, 0, td], Nn = [-T[2], 0, T[0]], o = px(a, d, c.y), rp = rg.attributes.position.array, rn = rg.attributes.normal.array;
+      for (let f = 0; f <= RF; f++) for (let g = 0; g <= RP; g++) { const F = f / RF * TAU, G = g / RP * TAU, v = (((p * COLL + e) * (RF + 1) + f) * (RP + 1) + g) * 3, R = 2.45 + 0.5 * Math.cos(G), r = 0.42 * Math.sin(G);
+        for (let k = 0; k < 3; k++) { const rad = Math.cos(F) * T[k] + (k === 1 ? Math.sin(F) : 0); rp[v + k] = o[k] + (R * rad + r * Nn[k]) * CM; rn[v + k] = Math.cos(G) * rad + Math.sin(G) * Nn[k]; } } }
+  }
+  for (const g of [geo, rg]) { g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true; }
+  const o = suave(q.o); q.ext = [mezcla(c.closed[0], c.open[0], o), mezcla(c.closed[1], c.open[1], o)];
+}
+// con la tela echada entra menos luz por esa ventana
+function luzCortinas() { WINDOWS.forEach(([k], w) => { const q = cortinas.find(q => q.c.k === k); if (!q) return; const i = LIGHTS.length + w, f = scene === 'propuesta' ? mezcla(0.5, 1, suave(q.o)) : 1; U.uLC.value[i].set(...LAMP0[i].c.map(v => v * f), LAMPS[i].soft); }); }
+function moverCortinas(dt) {
+  let mv = false;
+  for (const q of cortinas) if (q.o !== q.to) { const d = dt / 1.5; q.o = q.to > q.o ? Math.min(q.to, q.o + d) : Math.max(q.to, q.o - d); plegar(q); mv = true;
+    if (q.o === q.to) { renderer.shadowMap.needsUpdate = true; lightChanged(false, [q.room]); } }
+  if (mv) { luzCortinas(); if (!MOBILE) renderer.shadowMap.needsUpdate = true; dirty(); }
+  return mv;
+}
+// qué cortina hay bajo el puntero: corte del rayo con su plano y, al pulsar, comprobación de que nada la tapa
+const rayo = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function cortinaEn(x, y, tapa) {
+  if (scene !== 'propuesta' || !ready) return null;
+  const b = cv.getBoundingClientRect(); ndc.set((x - b.left) / b.width * 2 - 1, 1 - (y - b.top) / b.height * 2); cam.clearViewOffset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); rayo.setFromCamera(ndc, cam); rayo.far = Infinity;
+  const o = rayo.ray.origin, d = rayo.ray.direction; let best = null, bt = 1e9;
+  for (const q of cortinas) { const z = q.c.ax === 'z', t = ((z ? tramo(130, q.c.eje) : q.c.barra) * CM - (z ? o.x : o.z)) / (z ? d.x : d.z); if (!(t > 0) || t > bt) continue;
+    const a = ((z ? o.z : o.x) + (z ? d.z : d.x) * t) / CM, h = (o.y + d.y * t) / CM; if (a > q.ext[0] - 3 && a < q.ext[1] + 3 && h > 0 && h < 249) { best = q; bt = t; } }
+  if (!best) return null;
+  if (!tapa) return mode === 'walk' && roomOf(P.x, P.z) === best.room ? best : null;
+  const ms = []; for (const g of [G.S, G.D, SD.propuesta.g]) if (g && g.visible) g.traverse(m => { if (m.isMesh && m.parent !== cortG && ['std', 'cloth'].includes(m.userData.cls)) ms.push(m); });
+  rayo.far = bt - 0.12; return rayo.intersectObjects(ms, false).length ? null : best;
+}
+// estancia cuyo techo (o su lámpara) hay bajo el puntero, o -1. Con tapa se comprueba que nada quede por delante
+function techoEn(x, y, tapa) {
+  if (mode !== 'walk' || !ready) return -1;
+  const b = cv.getBoundingClientRect(); ndc.set((x - b.left) / b.width * 2 - 1, 1 - (y - b.top) / b.height * 2); cam.clearViewOffset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); rayo.setFromCamera(ndc, cam);
+  const o = rayo.ray.origin, d = rayo.ray.direction; let t = Infinity, ri = -1;
+  if (d.y > 0.01) { t = (H * CM - o.y) / d.y; const px = (o.x + d.x * t) / CM, pz = (o.z + d.z * t) / CM; ri = ROOMS.findIndex(({ r }) => px > r[0] && px < r[2] && pz > r[1] && pz < r[3]); }
+  LIGHTS.forEach(([k], i) => { const l = LAMPS[i]; if (!(l.c[0] > 0)) return;
+    const fan = scene === 'propuesta' && k === 'dorm2', [r, cy] = fan ? [0.27, 2.21] : l.p[1] < 200 ? [0.30, 1.98] : [0.15, l.p[1] * CM], c = new V3(l.p[0] * CM, cy, l.p[2] * CM).sub(o), tc = c.dot(d);
+    if (tc > 0 && tc - r < t && c.lengthSq() - tc * tc < r * r) { t = tc - r; ri = l.room; } });
+  if (ri < 0 || !tapa) return ri >= 0 && ri === roomOf(P.x, P.z) ? ri : -1;
+  const ms = []; for (const g of [G.S, G.D, G.DK, scene === 'propuesta' ? G.SLP : G.SL, SD[scene].g]) if (g && g.visible) g.traverse(m => { if (m.isMesh && m.parent !== cortG && ['std', 'cloth'].includes(m.userData.cls)) ms.push(m); });
+  rayo.far = t - 0.04;
+  const hit = rayo.intersectObjects(ms, false).some(h => h.point.y < 1.6 || !LAMPS.some(l => l.room === ri && !l.n[0] && !l.n[2] && Math.hypot(h.point.x - l.p[0] * CM, h.point.z - l.p[2] * CM) < 0.45));
+  return hit ? -1 : ri;
+}
+function conmutar(i) {
+  luces[i] = luces[i] ? 0 : 1; if (i === RI.terr) luces[OUT] = luces[i]; lampScene();
+  lightChanged(false, [i, ...ROOMS.map((_, r) => r).filter(r => r !== i && IN(r) && roomLights(r).some(l => LAMPS[l].room === i && l < LIGHTS.length))]);
+}
+function pulsar(x, y) { const q = cortinaEn(x, y, true); if (q) { q.to = q.to ? 0 : 1; return; } const i = techoEn(x, y, true); if (i >= 0) conmutar(i); }
+for (const q of cortinas) plegar(q);
+
 /* ---------- escena ---------- */
-const G = {}; for (const k of ['S', 'C', 'CN', 'D', 'GS', 'GD', 'DK', 'GDK']) { G[k] = meshes(B[k], 'S C CN'.split(' ').includes(k)); world.add(G[k]); }
+const G = {}; for (const k of ['S', 'C', 'CN', 'D', 'GS', 'GD', 'DK', 'GDK', 'CP', 'SL', 'GSL', 'SLP', 'GSLP']) { G[k] = meshes(B[k], 'S C CN'.split(' ').includes(k)); world.add(G[k]); }
 const SD = Object.fromEntries(Object.entries(SCENES).map(([k, s]) => [k, { col: s.col, src: s, g: null }]));
-function sceneGroup(k) { const s = SD[k]; if (!s.g) { s.g = new THREE.Group(); s.g.add(meshes(s.src.F), meshes(s.src.GF)); if (k === 'propuesta') s.g.add(buildPerra(...PERRA, RI.salon)); s.src = null; world.add(s.g); } return s.g; }
+function sceneGroup(k) { const s = SD[k]; if (!s.g) { s.g = new THREE.Group(); s.g.add(meshes(s.src.F), meshes(s.src.GF)); if (k === 'propuesta') s.g.add(buildPerra(...PERRA, RI.salon), cortG); s.src = null; world.add(s.g); } return s.g; }
 // Visibilidad: en la vista aérea se quita el techo, pero las sombras y las sondas se calculan siempre con él puesto
-function show(air) { for (const k in SD) if (SD[k].g) SD[k].g.visible = k === scene; else if (k === scene) sceneGroup(k); G.C.visible = !air; G.CN.visible = !air && scene !== 'propuesta'; G.D.visible = G.GD.visible = doorsOn; G.DK.visible = G.GDK.visible = doorsOn && scene !== 'propuesta'; }
+function show(air) { for (const k in SD) if (SD[k].g) SD[k].g.visible = k === scene; else if (k === scene) sceneGroup(k); G.C.visible = !air; G.CN.visible = !air && scene !== 'propuesta'; G.CP.visible = !air && scene === 'propuesta'; G.SLP.visible = G.GSLP.visible = scene === 'propuesta'; G.SL.visible = G.GSL.visible = scene !== 'propuesta'; G.D.visible = G.GD.visible = doorsOn; G.DK.visible = G.GDK.visible = doorsOn && scene !== 'propuesta'; }
 let relight = 0, relightQ = [];
 function lightChanged(shadows, rooms) {          // rehace sombras y después las sondas, poco a poco para no congelar la vista
   if (shadows) { show(false); bakeLamps(); renderer.shadowMap.needsUpdate = true; }
@@ -2344,6 +2524,7 @@ const RAD = 18, EYE = 160;
 const hit = (x, z, c) => x + RAD > c[0] && x - RAD < c[2] && z + RAD > c[1] && z - RAD < c[3];
 function blocked(x, z) {
   for (const c of colS) if (hit(x, z, c)) return true;
+  for (const c of colSlide[scene === 'propuesta' ? 1 : 0]) if (hit(x, z, c)) return true;
   for (const c of SD[scene].col) if (hit(x, z, c)) return true;
   return false;
 }
@@ -2365,7 +2546,7 @@ const stickEl = document.getElementById('stick'), knobEl = stickEl.firstElementC
 const ptrs = new Map(); let stick = null, pinch0 = 0;
 cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId); cv.classList.add('drag');
-  const p = { x: e.clientX, y: e.clientY, role: 'look' };
+  const p = { x: e.clientX, y: e.clientY, role: 'look', x0: e.clientX, y0: e.clientY, t0: performance.now(), clic: e.button === 0 && !ptrs.size };
   if (mode === 'walk' && e.pointerType !== 'mouse' && e.clientX < innerWidth * 0.45 && !stick) {
     p.role = 'move'; stick = { id: e.pointerId, sx: e.clientX, sy: e.clientY, dx: 0, dy: 0 };
     stickEl.style.left = e.clientX + 'px'; stickEl.style.top = e.clientY + 'px'; knobEl.style.transform = ''; stickEl.hidden = false;
@@ -2374,7 +2555,8 @@ cv.addEventListener('pointerdown', e => {
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); }
 });
 cv.addEventListener('pointermove', e => {
-  const p = ptrs.get(e.pointerId); if (!p) return;
+  const p = ptrs.get(e.pointerId); if (!p) { if (e.pointerType === 'mouse') cv.classList.toggle('clic', !!cortinaEn(e.clientX, e.clientY, false) || techoEn(e.clientX, e.clientY, false) >= 0); return; }
+  if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > 7) p.clic = false;
   const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
   if (mode === 'walk') {
     if (p.role === 'move' && stick) {
@@ -2390,6 +2572,7 @@ cv.addEventListener('pointermove', e => {
   }
 });
 const endPtr = e => {
+  { const p = ptrs.get(e.pointerId); if (p && p.clic && e.type === 'pointerup' && ptrs.size === 1 && performance.now() - p.t0 < 500) pulsar(e.clientX, e.clientY); }
   ptrs.delete(e.pointerId); if (!ptrs.size) cv.classList.remove('drag');
   if (stick && stick.id === e.pointerId) { stick = null; stickEl.hidden = true; }
   pinch0 = 0;
@@ -2407,7 +2590,7 @@ const roomNameEl = document.getElementById('roomName'), roomDimsEl = document.ge
 function setScene(key) {
   if (!SD[key]) return;
   scene = key; sceneEl.value = key;
-  document.getElementById('bathRow').hidden = key !== 'propuesta'; bathUniform(); lightChanged(true);
+  document.getElementById('bathRow').hidden = key !== 'propuesta'; bathUniform(); lampScene(); lightChanged(true);
   if (blocked(P.x, P.z)) { // step out of any piece we would now be standing inside
     for (let r = 10; r < 200; r += 10) { let done = false;
       for (let a = 0; a < 16 && !done; a++) { const x = P.x + Math.cos(a / 8 * Math.PI) * r, z = P.z + Math.sin(a / 8 * Math.PI) * r; if (roomOf(x, z) >= 0 && !blocked(x, z)) { P.x = x; P.z = z; done = true; } }
@@ -2479,7 +2662,7 @@ function setMode(m) {
   mode = m; dirty();
   vWalk.setAttribute('aria-pressed', m === 'walk'); vAir.setAttribute('aria-pressed', m === 'air');
   document.getElementById('helpWalk').hidden = m !== 'walk'; document.getElementById('helpAir').hidden = m !== 'air';
-  document.getElementById('touchHint').textContent = m === 'walk' ? 'Arrastra a la izquierda para andar y a la derecha para mirar' : 'Arrastra para girar y pellizca para acercar';
+  document.getElementById('touchHint').firstChild.data = m === 'walk' ? 'Arrastra a la izquierda para andar y a la derecha para mirar. Pulsa una cortina para abrirla o cerrarla, y el techo para apagar o encender la luz' : 'Arrastra para girar y pellizca para acercar';
   stick = null; stickEl.hidden = true; curRoom = -2;
 }
 vWalk.addEventListener('click', () => setMode('walk'));
@@ -2608,6 +2791,7 @@ function frame(now) {
   step(dt);
   const dpr = Math.min(devicePixelRatio || 1, MOBILE ? 1.5 : 2), cw = Math.max(1, cv.clientWidth), ch = Math.max(1, cv.clientHeight), asp = cw / ch;
   if (Math.abs(mc.width - Math.round((mc.clientWidth || 132) * Math.min(devicePixelRatio || 1, 2))) > 1) mapLayout();
+  if (ready && scene === 'propuesta' && moverCortinas(dt)) still = 0;
   const key = [mode, scene, doorsOn, P.x, P.z, P.yaw, P.pitch, ORB.yaw, ORB.pitch, ORB.r, cw, ch].join();
   const moving = key !== camKey; if (moving) { camKey = key; still = 0; dirty(); } else still++;
   // al moverse baja la resolución solo si el equipo no llega; al parar vuelve a la completa
@@ -2629,12 +2813,12 @@ function frame(now) {
 }
 loadTxt.textContent = 'Calculando la luz de cada estancia'; await pause();
 try {
-  lightChanged(true);
+  lampScene(); lightChanged(true);
   while (relightQ.length) { captureProbe(relightQ.shift()); if (relightQ.length % 5 === 0) await pause(); }
 } catch (e) { fail('No se pudo preparar la vista 3D: ' + e.message); throw e; }
 ready = true; last = performance.now(); requestAnimationFrame(frame);
 setTimeout(() => { loadEl.classList.add('off'); setTimeout(() => { loadEl.hidden = true; }, 600); }, 60);
-window.piso = { meters: () => Object.fromEntries(METER.map((m, i) => [i < OUT ? ROOMS[i].k : 'fuera', [m.L, m.e, ...m.w].map(v => +v.toFixed(2))])), tick: n => { for (let i = 0; i < n; i++) { if (i === 0) { dirty(); const q = meterNow(); expo = renderer.toneMappingExposure = q.e; wbNow.set(...q.w); } setSize(RW, RH); placeCamera(RW / RH); draw(); } },
+window.piso = { luces, conmutar, cortinas, pulsar, meters: () => Object.fromEntries(METER.map((m, i) => [i < OUT ? ROOMS[i].k : 'fuera', [m.L, m.e, ...m.w].map(v => +v.toFixed(2))])), tick: n => { for (let i = 0; i < n; i++) { if (i === 0) { dirty(); const q = meterNow(); expo = renderer.toneMappingExposure = q.e; wbNow.set(...q.w); } setSize(RW, RH); placeCamera(RW / RH); draw(); } },
   bench: (w, h, n) => { const g = renderer.getContext(), b = new Uint8Array(4), o = [RW, RH]; renderer.setSize(w, h, false); setSize(w, h); const run = () => { acc = 0; placeCamera(w / h); draw(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, b); }; run(); run(); const t = performance.now(); for (let i = 0; i < n; i++) run(); const r = (performance.now() - t) / n; renderer.setSize(...o, false); setSize(...o); return +r.toFixed(1); },
   P, ORB, setMode, setScene, stats, renderer, THREE, cam, world, U, dirty, sun, LAMPS, lightChanged, acc: () => acc, timing: () => ({ slow, moveScale, RW, RH, relight: relightQ.length }) };
 
